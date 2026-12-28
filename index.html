@@ -423,7 +423,16 @@ button:disabled{opacity:.45}
  grid-column:1/-1;order:-2;color:var(--lit);font-weight:700
 }
 #hud[data-gamepad="true"] :is(.pad,#actions,#fc,#swap,#supportToggle){display:none!important}
+#signalLoss{position:fixed;inset:0;z-index:10000;display:grid;place-items:center;background:#111}
+#signalSnow{width:100%;height:100%;image-rendering:pixelated}
+#signalLoss strong,#lossReason{position:relative;background:#090909e6;padding:.3em .6em}
+#signalLoss strong{font:bold min(9vw,14vh,96px)/1.1 monospace;letter-spacing:.08em;color:white}
+#lossReason{position:absolute;top:max(16px,env(safe-area-inset-top));left:max(16px,env(safe-area-inset-left));color:#ff4141;font-size:clamp(18px,2vw,32px)}
 </style></head><body>
+<div id="signalLoss" hidden>
+ <canvas id="signalSnow" width="480" height="270" aria-hidden="true"></canvas>
+ <strong lang="en">NO SIGNAL</strong><b id="lossReason"></b>
+</div>
 
 <section id="menu">
 <small id="tag">02　/　空軍基地　　·　　WEBGL</small>
@@ -11963,7 +11972,7 @@ function launch(b,d){
  if(aim.lengthSq()<1e-8)aim.set(1,0,0);
  aim.normalize();near.crossVectors(s.dir,aim).normalize();
  s.dir.addScaledVector(aim,radius*Math.cos(a)).addScaledVector(near,radius*Math.sin(a)).normalize();
- Object.assign(s,{passed:false,source:b.t,speed,power,turn,color,life:range*1.3/speed});
+ Object.assign(s,{passed:false,source:b.t,spec:b.spec,speed,power,turn,color,life:range*1.3/speed});
  gunSound(d,b.spec,b.origin);
 
 }
@@ -11990,7 +11999,30 @@ const quad=new T.InstancedMesh(cube,new T.MeshBasicMaterial({toneMapped:false}),
  }
  quad.count=i;quad.visible=false;scene.add(quad)
 }
-let crashCause='防空擊落';
+let signalUntil=0,snowFrame;
+function paintSnow(){
+ const canvas=$('signalSnow'),ctx=canvas.getContext('2d');
+ snowFrame??=ctx.createImageData(canvas.width,canvas.height);
+ const pixels=snowFrame.data;
+ for(let i=0;i<pixels.length;i+=4){
+  const gray=Math.floor(Math.random()*256);
+  pixels[i]=pixels[i+1]=pixels[i+2]=gray;pixels[i+3]=255
+ }
+ ctx.putImageData(snowFrame,0,0)
+}
+function loseDrone(reason){
+ if(state!=='flight')return;
+ if(sortie&&!bomber)sortie.shots++;
+ state='signal';resetFire();bomb=null;payload.visible=false;throttle=0;
+ clearInput();stopRadio();$('hud').hidden=$('confirmHit').hidden=true;
+ $('lossReason').textContent=reason;
+ paintSnow();$('signalLoss').hidden=false;signalUntil=performance.now()+3000
+}
+function tickSignal(){
+ if(performance.now()<signalUntil){paintSnow();return}
+ $('signalLoss').hidden=true;
+ start(true);flightCamera(0)
+}
 function resetHunter(){
  quad.visible=false;hunter.cool=0;hunter.velocity.setScalar(0)
 }
@@ -12002,17 +12034,14 @@ function endChase(msg,impact=false){
  emit('halo',q,new V(),2,.22,true);
  for(let i=0;i<5;i++)emit('fire',q,new V(Math.sin(i*5)*3,2,Math.cos(i*5)*3),.6,.55,true)
 }
-function takeHit(power,fpv){
+function takeHit(power,fpv,spec){
  if(immune)return;
  damage=Math.min(6,damage+power);immune=.8;hitShake=.55;
  tell(fpv?'遭 FPV 撞擊 · 圖傳受損':'中彈 · 圖傳受損');
  if(!fpv)impactSound();
  warning(1420);radioCall('damage',fpv?'敵機撞擊':'中彈，圖傳受損',4000,true);
- if(damage>=6){
-  crashCause=fpv?'FPV 撞擊':'防空擊落';
-  resetFire();bomb=null;payload.visible=false;throttle=0;
-  $('hud').hidden=true;clearInput()
- }
+ if(damage>=6)loseDrone(fpv?'攔截機撞擊':spec===rifle?'步槍擊毀':
+  spec===mg?'機槍擊毀':spec===cannon?'防空砲擊毀':'防空飛彈擊毀')
 }
 function hunterSight(q){
  if(screened(q)||obstructed(q,p,null))return false;
@@ -12158,7 +12187,7 @@ function defend(dt){
   segment.start.subVectors(pos,previousDrone);segment.end.subVectors(end,p);
   if(segment.closestPointToPoint(relative.setScalar(0),true,near).lengthSq()<1.44){
    s.life=0;
-   takeHit(s.power,false);
+   takeHit(s.power,false,s.spec);
    if(damage>=6)return;
    continue
   }
@@ -12802,6 +12831,7 @@ function nightView(){
 }
 const flightKeys={KeyT:thermalView,KeyN:nightView,KeyC:frontView,KeyU:()=>cycle('audio'),KeyL:()=>setMode(3-mode)};
 onkeydown=e=>{
+ if(state==='signal')return;
  if(state==='flight'&&['KeyW','KeyS','KeyA','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code)){
   e.preventDefault();keys[e.code]=1;return
  }
@@ -14197,11 +14227,6 @@ function hoverFlight(dt,roll,tilt,lift){
 function fly(dt){
  elapsed+=dt;
  if(racing&&elapsed>=90)return raceFinish(false);
- if(damage>=6){
-  previous.copy(p);v.y-=9.81*dt;v.multiplyScalar(Math.exp(-.15*dt));p.addScaledVector(v,dt);
-  if(collision(previous,p,.18)||p.y<=floorAt(p.x,p.z)+.18)return finish(crashCause+' · 墜毀');
-  cam.position.copy(p);cam.rotateZ(1.4*dt);cam.rotateX(-.31*dt);unwind();return
- }
  const pressed=buttonEdges(controller);
  if(pressed&512){pauseGame();return}
  if(bomberMode()){
@@ -14258,13 +14283,12 @@ function fly(dt){
  previous.copy(p);v.addScaledVector(force,dt);p.addScaledVector(v,dt);
  }
  const impact=collision(previous,p,bomber ? .18 : 1.75);
- if(racing&&impact)return finish('碰撞 · 挑戰失敗');
- if(impact==='wall')return finish('撞牆未命中');
- if(impact==='tree')return finish('撞樹未命中');
+ if(impact==='wall')return loseDrone('撞擊建築');
+ if(impact==='tree')return loseDrone('撞擊樹木');
+ if(impact&&(racing||bomber))return loseDrone(impact==='approach'?'撞擊進場戰機':'撞擊'+hudName(impact.name));
  if(impact==='approach'&&!bomber){strikeApproach(p,3.51);if(sortie)sortie.success++;return finish('擊中進場戰機')}
- if(impact&&bomber)return finish('撞擊損失');
  if(impact){explode(impact);burst(0);return}
- if(p.y<=.15+floorAt(p.x,p.z))return finish('撞地未命中');
+ if(p.y<=.15+floorAt(p.x,p.z))return loseDrone('撞擊地面');
  if(Math.abs(p.x)>(mapId===3?490:800)||p.z< (mapId===3?-690:-800)||p.z>(mapId===1?1170:mapId===3?1090:800)||p.y>450)return finish('超出任務區')
  unwind();fall(dt);if(state!=='flight')return;
  if(racing)crossGate(previousDrone,p);else defend(dt);if(state!=='flight')return
@@ -15005,6 +15029,11 @@ function loop(now){
  const dtFrame=document.hidden?0:Math.max(0,(now-last)/1000);last=now;let dt=Math.min(.25,dtFrame);
  if(online&&!me&&now<deadline)tickChains(dt);
  if(online)networkTick(now);
+ if(state==='signal'){
+  tickSignal();
+  if(state==='flight')draw(now);
+  return requestAnimationFrame(loop)
+ }
  if(state!=='paused')advanceWeather(dt);
  if(state==='tour'){
   const pad=readController(),pressed=buttonEdges(pad);
@@ -15031,6 +15060,7 @@ function loop(now){
  if(state==='menu'||state==='result'){coverView();menuPad();if(state==='flight'){controller=readController();fly(0)}}
  else if(state==='flight'){controller=readController();while(dt>0&&state==='flight'){const step=Math.min(dt,1/120);fly(step);dt-=step}updateHUD()}
  else burst(dt);
+ if(state==='signal'){mixSound();return requestAnimationFrame(loop)}
  if(operation&&state==='flight')tickOperation(missionStep);
  mixSound();
  if(state==='flight'||state==='boom')monitorFrame(dtFrame);
@@ -15577,6 +15607,7 @@ function ranking(){
 }
 function cleanupMatch(){
  if(!online)return;
+ if(state==='signal'){$('signalLoss').hidden=true;state='menu'}
  online=false;models.forEach(m=>scene.remove(m));models.clear();
  if(state==='boom')clearBlast();
  resetFire();payload.visible=false;bomb=null;clearInput();
