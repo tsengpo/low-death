@@ -55,7 +55,7 @@ section{overflow:auto;justify-content:safe center}
 @media(max-width:600px){#menu{padding:5vw}#menu[data-page="0"]{justify-content:safe flex-end;background:linear-gradient(0deg,#07131afa,#081a24a3 44%,transparent 90%)}#menu footer{font-size:11px}#cards{gap:6px}#layouts button{font-size:13px}}
 button:focus-visible{outline:3px solid #ffbc49;outline-offset:2px}
 #menu[data-page="5"] h1{display:none}
-#settings,#scale,#audio{width:100%;margin-bottom:6px}
+#settings{width:100%;margin-bottom:6px}
 #menu{padding-left:max(5vw,env(safe-area-inset-left));padding-right:max(5vw,env(safe-area-inset-right));padding-bottom:max(3vh,env(safe-area-inset-bottom))}
 #hud{inset:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 header{padding-top:8px}header button{flex:none;min-height:36px}
@@ -66,8 +66,20 @@ header{padding-top:8px}header button{flex:none;min-height:36px}
 @media(orientation:portrait){#stats{line-height:1.35;max-width:45%}#actions,#alert{top:max(72px,10vh)}#actions button{min-height:42px}#brief{font-size:10px}}
 #menu[data-page="6"] h1,#menu:is([data-page="5"],[data-page="6"]) footer{display:none}
 #menu:is([data-page="5"],[data-page="6"]){background:#07141dec;justify-content:flex-start;padding-block:4vh}
-#menu[data-page="5"] nav,#prefs{width:min(100%,680px)}
-#prefs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(245px,100%),1fr));gap:6px;margin:10px 0}
+#prefs{width:min(100%,680px);margin:10px 0}
+#prefTabs{position:sticky;top:0;z-index:2;display:grid;grid-template-columns:repeat(5,1fr);gap:4px;padding:5px 0;background:#091720}
+#prefs #prefTabs button{padding:8px 0;text-align:center;font-weight:800}
+#prefs #prefTabs [aria-pressed="true"]{background:var(--lit);color:#101c26;border-color:var(--lit)}
+#prefs button{min-height:46px;min-width:0;touch-action:pan-y}
+#prefs h3{grid-column:1/-1;font-size:15px;color:var(--lit);margin:12px 0 2px;border-left:3px solid;padding-left:9px}
+#prefs input[type=range]{display:block;height:44px;margin:4px 0 0}
+#prefs :is(button,input){scroll-margin-block:68px}
+#prefs [role=status]{grid-column:1/-1;color:var(--lit);line-height:1.6}
+#prefs [role=status]:empty{display:none}
+#menu[data-page="5"]{align-items:center;padding-top:max(8px,env(safe-area-inset-top))}
+#menu[data-page="5"] :is(#mission,nav){display:none}
+#menu[data-page="5"] #back{width:min(100%,680px);min-height:44px;z-index:1}
+#prefs .prefGroup{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(245px,100%),1fr));gap:6px;margin:10px 0}
 #prefs :is(button,label),#prefs article{padding:10px;background:#142731;border:1px solid #41535b;text-align:left}
 #prefs button:hover,#prefs button:focus{border-color:#ffba52}
 #prefs b,#prefs output{float:right;color:#ffc56a}
@@ -75,10 +87,10 @@ header{padding-top:8px}header button{flex:none;min-height:36px}
 #prefs article{grid-column:1/-1;line-height:1.8;font-size:13px}
 #renderInfo::after{
  display:block;white-space:pre-line;color:#aadeea;margin:.4em 0;
- content:"自動畫質　手機每 24 幀檢查，低於 55 FPS 降階，重載時 12 幀快降，連續 240 幀穩定達 59 FPS 回升。桌機每 45 幀檢查，連續 8 次達 59 FPS 回升。固定畫質維持所選倍率。\A 飛行　C／R3 前視　T／LT 熱成像　N／RT 夜視　U／L3 音效　L／Select 切換雙桿模式　G 開關支援\A 導覽　右桿旋轉　左桿上下縮放　方向鍵選景　A 自轉　X 換圖　B／Start 返回";
+ content:"自動畫質　手機每 24 幀檢查，低於 55 FPS 降階，重載時 12 幀快降，連續 240 幀穩定達 59 FPS 回升。桌機每 45 幀檢查，連續 8 次達 59 FPS 回升。固定畫質維持所選倍率。";
 }
 #diagnosis{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.6 monospace;color:#aadeea}
-#channels{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:5px}
+#channels{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(120px,100%),1fr));gap:5px}
 #channels button{width:100%}
 nav>button{width:100%;margin-bottom:6px}
 #flightMode,#fc{color:#ffbf57}
@@ -492,7 +504,7 @@ button:disabled{opacity:.45}
 <div id="connect"><button id="create">建立房間</button> <input id="roomCode" aria-label="六碼房號" placeholder="六碼房號" inputmode="numeric" maxlength="6"> <button id="join">加入</button></div>
 <div id="lobby" hidden><button id="copyCode">複製房號</button> <button id="chooseMap"></button> <button id="chooseRole"></button> <button id="ready"></button><button class="main" id="launch">全員出擊 ↗</button></div>
 </div>
-<nav><button id="continueFlight" hidden>繼續飛行</button><button id="prepare" hidden>回整備</button><button id="restart" hidden>重新開始本圖</button><button id="home" hidden>回主選單</button><button id="endSortie" hidden>結束任務</button><button id="type">機種　自殺機　⇄</button><button class="main" id="go">開始出擊 <span>↗</span></button><button id="flightMode" hidden></button><div id="extras"><button id="interdict" style="color:var(--lit)">限時殲滅</button><button id="escort" style="color:var(--lit)">車隊護送</button><button id="coop">連線合作</button><button id="race">計時穿越</button><button id="tour">3D 巡覽</button><button id="records">成就與戰績</button></div><button id="restoreTargets" hidden>重置本圖所有目標</button><button id="settings" hidden>飛控、畫質與手柄設定</button><button id="mode"></button></nav>
+<nav><button id="continueFlight" hidden>繼續飛行</button><button id="prepare" hidden>回整備</button><button id="restart" hidden>重新開始本圖</button><button id="home" hidden>回主選單</button><button id="endSortie" hidden>結束任務</button><button id="type">機種　自殺機　⇄</button><button class="main" id="go">開始出擊 <span>↗</span></button><button id="flightMode" hidden></button><div id="extras"><button id="interdict" style="color:var(--lit)">限時殲滅</button><button id="escort" style="color:var(--lit)">車隊護送</button><button id="coop">連線合作</button><button id="race">計時穿越</button><button id="tour">3D 巡覽</button><button id="records">成就與戰績</button></div><button id="restoreTargets" hidden>重置本圖所有目標</button><button id="settings" hidden>遊戲設定</button><button id="mode"></button></nav>
 <footer>鍵盤固定　W / S 油門　A / D 偏航<br>　↑ / ↓ 俯仰　← / → 橫滾　Enter 出擊<br>滑鼠拖曳　左鍵俯仰／橫滾　右鍵油門／偏航<br>Space 引爆／投彈　V 俯視　R 後視<br>F 飛控　H 儀表　Esc 暫停／設定<br>手柄　方向鍵選單　A 確認　B 返回<br>飛行　雙桿操控　A 引爆／投彈　B 俯視<br>X 飛控　Y 後視　Start 暫停</footer>
 </section>
 <div id="tourBar" hidden><button id="tourMap"></button> <select id="focus" aria-label="巡覽位置" style="font:inherit;padding:9px;background:#172e39;color:white"></select> <button id="zoomOut" aria-label="縮小">−</button> <button id="zoomIn" aria-label="放大">＋</button> <button id="spin">自轉　開</button> <button id="exitTour">返回</button><br><span id="tourInfo"></span><br>拖曳環視　雙指或滾輪縮放</div>
@@ -16451,6 +16463,7 @@ function applySettings(key,persist=true){
   else if(key==='radioSpeech')radioCall('test','無線電通訊正常')
  }
  paintFC();
+ $('stickMode').textContent=$('mode').textContent;
  $('labelcam').textContent=prefs.cam+'°';
  for(const k in ranges){$(k).value=prefs[k];$('label'+k).textContent=prefs[k]+ranges[k][4]}
  prefs.axes.forEach((c,i)=>{
@@ -16470,37 +16483,78 @@ function cycle(k){
 function toggleFC(){cycle('fc')}
 $('fc').onclick=$('flightMode').onclick=toggleFC;
 function setupPreferences(){
- const list=$('prefs');
+ const root=$('prefs'),tabs=document.createElement('div'),groups=[];
+ tabs.id='prefTabs';tabs.setAttribute('role','group');tabs.setAttribute('aria-label','設定分類');root.append(tabs);
+ let list;
+ function category(id,name){
+  list=document.createElement('div');list.id=id;list.className='prefGroup';root.append(list);
+  const tab=button(id+'Tab',name,()=>select(id),tabs);
+  tab.setAttribute('aria-controls',id);list.setAttribute('role','group');list.setAttribute('aria-labelledby',tab.id);
+  groups.push({tab,page:list})
+ }
+ function select(id){
+  if(id!=='prefPad'){
+   if(guide)stopGuide('已取消引導，保留原校正');
+   if(capture){capture=null;$('calStatus').textContent='已取消行程記錄，保留原校正'}
+  }
+  for(const {tab,page} of groups){
+   page.hidden=page.id!==id;tab.setAttribute('aria-pressed',String(!page.hidden))
+  }
+  // Keep gamepad focus in visual order and out of hidden groups.
+  settingIds.length=0;
+  for(const el of root.querySelectorAll('#prefTabs button,.prefGroup:not([hidden]) :is(button,input[type=range])'))settingIds.push(el.id);
+  $('menu').scrollTop=0
+ }
+ function heading(title){
+  const h=document.createElement('h3');h.textContent=title;list.append(h)
+ }
+ function note(html){
+  const card=document.createElement('article');card.innerHTML=html;list.append(card)
+ }
  function button(id,title,fn,parent=list){
-  const b=document.createElement('button');b.id=id;b.innerHTML=title;b.onclick=fn;parent.append(b);settingIds.push(id)
+  const b=document.createElement('button');b.id=id;b.innerHTML=title;b.onclick=fn;parent.append(b);return b
  }
- for(const k of ['fc','cam','nose','color','daytime','climate','gust','flir','audio','radioSpeech','resolution','scale','shake','lag','emi','horizon',...Object.keys(additions)]){
-  button(k==='fc'?'setFC':k,(k==='cam'?'前視仰角':k==='color'?'圖傳・N 夜視':choices[k][0])+'<b id="label'+k+'"></b>',()=>cycle(k))
+ function controls(...keys){
+  for(const k of keys){
+   if(!Object.hasOwn(ranges,k)){
+    button(k==='fc'?'setFC':k,(k==='cam'?'前視仰角':k==='color'?'圖傳・N 夜視':choices[k][0])+'<b id="label'+k+'"></b>',()=>cycle(k));
+    continue
+   }
+   const [label,min,max,step]=ranges[k],row=document.createElement('label');
+   row.htmlFor=k;
+   row.innerHTML=label+'<output id="label'+k+'"></output><input type="range" id="'+k+'" min="'+min+'" max="'+max+'" step="'+step+'">';
+   list.append(row);
+   $(k).oninput=()=>{prefs[k]=Number($(k).value);applySettings(k)}
+  }
  }
- for(const [k,[label,min,max,step]] of Object.entries(ranges)){
-  const row=document.createElement('label');
-  row.innerHTML=label+'<output id="label'+k+'"></output><input type="range" id="'+k+'" min="'+min+'" max="'+max+'" step="'+step+'">';
-  list.append(row);settingIds.push(k);
-  $(k).oninput=()=>{prefs[k]=Number($(k).value);applySettings(k)}
- }
+ category('prefFlight','飛控');
+ heading('飛行模式與操控');
+ controls('fc','ratchet','sens');
+ note('<div id="flightHelp"></div>');
+ note('滑鼠在畫面空白處拖曳，放開回中。左鍵上下俯仰、左右橫滾，右鍵上下油門、左右偏航。');
+ category('prefVideo','畫質');
+ heading('渲染與顯示');
+ controls('scale','resolution');
  button('displayFull','切換全螢幕',async()=>{
   try{
    if(document.fullscreenElement)await document.exitFullscreen();
    else await document.documentElement.requestFullscreen()
   }catch{$('displayFull').textContent='無法切換全螢幕・點此重試'}
  });
- button('resetSticks','回復搖桿預設值',()=>{prefs.sens=defaults.sens;prefs.dead=defaults.dead;applySettings('sens')});
- button('restore','回復設定預設值（保留校正）',()=>{Object.assign(prefs,defaults);applySettings('reset')});
- const picker=document.createElement('input'),status=document.createElement('div');
- picker.type='file';picker.accept='.json,application/json';picker.hidden=true;
- picker.onchange=()=>{const file=picker.files[0];picker.value='';importSettings(file)};
- status.id='transferStatus';status.setAttribute('role','status');
- button('exportPrefs','匯出設定 JSON',exportSettings);
- button('importPrefs','匯入設定（含搖桿校正）',()=>picker.click());
- list.append(picker,status);
- const card=document.createElement('article');
- card.innerHTML='<div id="renderInfo" style="color:#ffc56a"></div>H 切換儀表，保留操控、準星與標定。雷達上方為機頭，半徑 340 m，H 為起飛點，藍為空中、橙為干擾車或機動雷達、紅為其他目標。<hr>隨機項目於新任務抽選，換機沿用。隨機側風自選風向與強度，其他模式由側風滑桿指定方向及上限（0 無風）。依天氣模式在沙塵、動態雨霧時有陣風。動態雨霧每 60 秒循環。夜間按 T 切換白熱／黑熱。投彈圈依釋放瞬間的風速估算。<br>進入電子干擾區會增加雪花、降低 LQ 並延緩操控。飛離或摧毀干擾源即可恢復。<hr>滑鼠在畫面空白處拖曳，放開回中。左鍵上下俯仰、左右橫滾，右鍵上下油門、左右偏航。<br>轟炸機　M／LB 標定　Shift+M／RB 重標　手把 ↑ 開關支援　1／← 自走砲　2／↓ 戰斧　3／→ A-10　4 友軍 FPV 蜂群<hr>手柄診斷與通道校正　／　按任一鍵喚醒手柄。引爆／投彈預設 0 號（A），另選按鍵會取代該鍵原飛行操作，選單不受影響。引導辨識前請將雙桿置中。<div id="diagnosis"></div><div id="channels"></div>選軸時會交換已占用的通道。先選軸與方向，鬆桿記錄中點，再推至各方向極限後儲存行程。<div id="calStatus" role="status"></div>';
- list.append(card);
+ note('<div id="renderInfo" style="color:#ffc56a"></div><div id="frameReport"></div>');
+ heading('鏡頭與特效');
+ controls('cam','lens','shake','lag','nose','flock','color','flir','grain');
+ heading('飛行儀表');
+ controls('clean','scope','horizon','size');
+ note('H 切換儀表，保留操控、準星與標定。雷達上方為機頭，半徑 340 m，H 為起飛點，藍為空中、橙為干擾車或機動雷達、紅為其他目標。');
+ category('prefPad','手柄');
+ heading('搖桿與按鍵映射');
+ button('stickMode','',()=>{setMode(3-mode);$('stickMode').textContent=$('mode').textContent});
+ controls('haptics','dead','fireButton');
+ button('resetSticks','重設靈敏度與死區',()=>{prefs.sens=defaults.sens;prefs.dead=defaults.dead;applySettings('sens')});
+ note('手柄診斷與通道校正　／　按任一鍵喚醒手柄。引爆／投彈預設 0 號（A），另選按鍵會取代該鍵原飛行操作，選單不受影響。引導辨識前請將雙桿置中。');
+ heading('四軸診斷與校正');
+ note('<div id="diagnosis"></div><div id="channels"></div>選軸時會交換已占用的通道。先選軸與方向，鬆桿記錄中點，再推至各方向極限後儲存行程。');
  for(let i=0;i<4;i++){
   const col=document.createElement('div');$('channels').append(col);
   button('axis'+i,'',()=>{
@@ -16514,9 +16568,31 @@ function setupPreferences(){
  button('aetr','套用 AETR 通道',()=>presetAxes(false));
  button('taer','套用 TAER 通道',()=>presetAxes(true));
  button('guideAxes','引導辨識四軸',guideAxes);
+ const statusLine=document.createElement('div');statusLine.id='calStatus';statusLine.setAttribute('role','status');list.append(statusLine);
  button('center','記錄中點',beginCalibration);
  button('limits','儲存行程',endCalibration);
  button('resetAxes','重設通道校正',()=>{capture=null;prefs.axes=defaultAxes();applySettings('axes');$('calStatus').textContent='已重設'});
+ heading('操作速查');
+ note('飛行　C／R3 前視　T／LT 熱成像　N／RT 夜視　U／L3 音效　L／Select 切換雙桿模式　G 開關支援<br>導覽　右桿旋轉　左桿上下縮放　方向鍵選景　A 自轉　X 換圖　B／Start 返回<br>轟炸機　M／LB 標定　Shift+M／RB 重標　手把 ↑ 開關支援　1／← 自走砲　2／↓ 戰斧　3／→ A-10　4 友軍 FPV 蜂群');
+ category('prefAudio','聲音');
+ heading('音效與通訊');
+ controls('audio','radioSpeech','volume');
+ category('prefOther','其他');
+ heading('設定備份與還原');
+ button('restore','回復設定預設值（保留校正）',()=>{Object.assign(prefs,defaults);applySettings('reset')});
+ const picker=document.createElement('input'),status=document.createElement('div');
+ picker.type='file';picker.accept='.json,application/json';picker.hidden=true;
+ picker.onchange=()=>{const file=picker.files[0];picker.value='';importSettings(file)};
+ status.id='transferStatus';status.setAttribute('role','status');
+ button('exportPrefs','匯出設定 JSON',exportSettings);
+ button('importPrefs','匯入設定（含搖桿校正）',()=>picker.click());
+ list.append(picker,status);
+ heading('任務環境');
+ controls('daytime','climate','gust','emi','wind');
+ note('隨機項目於新任務抽選，換機沿用。隨機側風自選風向與強度，其他模式由側風滑桿指定方向及上限（0 無風）。依天氣模式在沙塵、動態雨霧時有陣風。動態雨霧每 60 秒循環。夜間按 T 切換白熱／黑熱。投彈圈依釋放瞬間的風速估算。<br>進入電子干擾區會增加雪花、降低 LQ 並延緩操控。飛離或摧毀干擾源即可恢復。');
+ heading('遊戲行為');
+ controls('autoPause');
+ select('prefFlight');
  applySettings()
 }
 let capture=null,guide=null;
@@ -16580,8 +16656,9 @@ function diagnose(){
  $('renderInfo').textContent='視窗 '+innerWidth+' × '+innerHeight+'　渲染 '+pixels.x+' × '+pixels.y+'　畫質 '+Math.round(quality*100)+'%';
  const g=readController();
  const report=meter.fps?'上次飛行 '+meter.fps+' FPS ・ '+meter.calls+' 次繪製 ・ '+meter.triangles+' 三角面 ・ '+Math.round(100*meter.scale)+'%\n':'';
+ $('frameReport').textContent=report;
  if(guide)pollGuide(g);
- if(!g){if(capture)$('calStatus').textContent='手柄中斷，請重新記錄中點';capture=null;$('diagnosis').textContent=report+'未偵測到四軸手柄';return}
+ if(!g){if(capture)$('calStatus').textContent='手柄中斷，請重新記錄中點';capture=null;$('diagnosis').textContent='未偵測到四軸手柄';return}
  const fmt=n=>n.toFixed(2);
  const lines=prefs.axes.map((c,i)=>{
   const d=g.axes[c.id],m=capture?.[i];
@@ -16589,7 +16666,7 @@ function diagnose(){
   if(m){m.lo=Math.max(m.lo,m.zero-d);m.hi=Math.max(m.hi,d-m.zero)}
   return ['左橫','左縱','右橫','右縱'][i]+' '+fmt(d)+' → '+fmt(shape(calibrated(g,i)))+'　行程 −'+fmt((m||c).lo)+' / +'+fmt((m||c).hi)
  });
- $('diagnosis').textContent=report+g.id+' · '+g.axes.length+' 軸　按下 '+(g.buttons.map((b,i)=>b.pressed?i:'').filter(String).join(',')||'—')+'\n'+lines.join('\n')
+ $('diagnosis').textContent=g.id+' · '+g.axes.length+' 軸　按下 '+(g.buttons.map((b,i)=>b.pressed?i:'').filter(String).join(',')||'—')+'\n'+lines.join('\n')
 }
 let extraFireHeld=false;
 function buttonEdges(g){
@@ -16787,10 +16864,14 @@ function panel(n){
  if(n===7){state='menu';$('go').hidden=true;$('tag').textContent='低空死神　／　任務中心';return}
  if(n===5||n===6){
   $('tag').textContent='低空死神　／　'+(n===6?'暫停':'設定');
-  $('titleText').textContent=n===6?'飛行暫停':'飛控與顯示';
-  $('mission').textContent=n===6&&racing?'依序穿過 8 環，限時 90 秒。':n===6?'換新機保留戰果，重新開始會重置本圖。':bomberMode()?'投彈機　ANGLE 自穩 45°　／　飛控已鎖定':'ANGLE 最大傾角 45°，回中自穩　／　ACRO 手動角速度';
-  if(n===6&&operation)$('mission').textContent=columnStatus(operation);
-  if(n===5)diagnose();
+  $('titleText').textContent=n===6?'飛行暫停':'遊戲設定';
+  if(n===5){
+   $('flightHelp').textContent=bomberMode()?'投彈機　ANGLE 自穩 45°　／　飛控已鎖定':'ANGLE 最大傾角 45°，回中自穩　／　ACRO 手動角速度';
+   $('stickMode').textContent=$('mode').textContent;
+   diagnose()
+  }else{
+   $('mission').textContent=operation?columnStatus(operation):racing?'依序穿過 8 環，限時 90 秒。':'換新機保留戰果，重新開始會重置本圖。'
+  }
   return
  }
  if(n===4&&racing){$('prepare').hidden=$('restart').hidden=true}
