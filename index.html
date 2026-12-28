@@ -12535,8 +12535,11 @@ function paintSnow(){
  const canvas=$('signalSnow'),ctx=canvas.getContext('2d');
  snowFrame??=ctx.createImageData(canvas.width,canvas.height);
  const pixels=snowFrame.data;
- for(let i=0;i<pixels.length;i+=4){
-  const gray=Math.floor(Math.random()*256);
+ // Pair complementary samples across opposite halves for an exact 127.5 mean.
+ const half=pixels.length/2;
+ for(let i=0;i<half;i+=4){
+  const gray=Math.floor(Math.random()*256),j=i+half;
+  pixels[j]=pixels[j+1]=pixels[j+2]=255-gray;pixels[j+3]=255;
   pixels[i]=pixels[i+1]=pixels[i+2]=gray;pixels[i+3]=255
  }
  ctx.putImageData(snowFrame,0,0)
@@ -15843,12 +15846,19 @@ let last=performance.now();
 renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.08;
 renderer.info.autoReset=false;
 const post=new T.Scene(),screenCam=new T.OrthographicCamera(-1,1,1,-1,0,1);
-const uniforms={flir,dust:{value:0},rain:{value:new T.Vector3()},grain:{value:0},snowGain:{value:0},scanY:{value:-1},flare:{value:0},colorMode:{value:0},lens:{value:0},frame:{value:rt.texture},pixel:{value:new T.Vector2()},clockTime:{value:0},loss:{value:0}};
+const uniforms={flir,dust:{value:0},rain:{value:new T.Vector3()},grain:{value:0},snowGain:{value:0},scanY:{value:-1},degradation:{value:0},emiMix:{value:0},edgeShade:{value:0},flare:{value:0},colorMode:{value:0},lens:{value:0},frame:{value:rt.texture},pixel:{value:new T.Vector2()},clockTime:{value:0},loss:{value:0}};
 const film=new T.ShaderMaterial({depthTest:false,depthWrite:false,uniforms,
  vertexShader:`varying vec2 tex;void main(){tex=uv;gl_Position=vec4(position.xy,0.,1.);}`,
- fragmentShader:`uniform sampler2D frame;uniform vec2 pixel;uniform vec3 rain;uniform float dust,flir,clockTime,lens,colorMode,flare,grain,snowGain,scanY;
+ fragmentShader:`uniform sampler2D frame;uniform vec2 pixel;uniform vec3 rain;uniform float dust,flir,clockTime,lens,colorMode,flare,grain,snowGain,scanY,degradation,emiMix,edgeShade;
  varying vec2 tex;
  float noiseAt(vec2 q){return fract(52.982*fract(dot(q,vec2(.06711,.005837))));}
+ // Each horizontal pair shares a sample with opposite signs to cancel brightness drift.
+ float snowSample(float x,float y,float tick){
+  float a=fract(x*.1031),b=fract(y*.1030),c=fract(mod(tick,2048.)*.0973);
+  float h=a*(b+33.33)+b*(c+33.33)+c*(a+33.33);
+  float v=fract((a+b+2.*h)*(c+h))-.5;
+  return v*(grain+snowGain*(.4+1.15*smoothstep(.40,.50,abs(v))));
+ }
  void main(){
  vec2 q=tex-.5;float r=dot(q,q);vec2 uv=.5+q*mix(1.,.93+.14*r,lens);
  float streak=0.,bead=0.;
@@ -15876,18 +15886,37 @@ const film=new T.ShaderMaterial({depthTest:false,depthWrite:false,uniforms,
   float line=abs(local.x-(.1+.8*noiseAt(id.yx+43.)));
   streak=rain.z*step(.85-.28*rain.z,seed)*(1.-smoothstep(.0,.065,line))*smoothstep(.04,.12,local.y)*(1.-smoothstep(.12,.56,local.y));
  }
+ // Loss of horizontal sync. Wrap displaced strips instead of stretching edge pixels.
+ float tear=emiMix*smoothstep(.68,.90,degradation);
+ if(tear>0.){
+  float row=floor(tex.y*34.);
+  float burst=clockTime*4.+noiseAt(vec2(row,3.));
+  float seed=noiseAt(vec2(row,mod(floor(burst),4096.)));
+  float envelope=smoothstep(0.,.24,fract(burst))*(1.-smoothstep(.62,1.,fract(burst)));
+  float shift=tear*envelope*smoothstep(.32,.49,abs(seed-.5));
+  float cycle=mod(clockTime,8.);
+  float roll=smoothstep(2.,2.42,cycle)*(1.-smoothstep(2.42,2.96,cycle));
+  uv.x=fract(uv.x+shift*(seed-.5)*.18);
+  uv.y=fract(uv.y+tear*.19*roll-shift/180.);
+ }
  float snow=0.;
  if(grain>0.){
-  float fleck=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))+fract(clockTime*.381966)));
-  float band=max(0.,1.-abs(tex.y-scanY)*115.);
-  float trace=step(.7,fract(gl_FragCoord.y/3.));
-  snow=min(grain,.06)*(5.*step(.9985,fleck)-.36*trace);
-  // Short, moving bursts of monochrome static in degraded video.
-  if(snowGain>0.){
-   float row=noiseAt(vec2(floor(gl_FragCoord.y/7.),clockTime));
-   snow+=snowGain*step(.82,row)*(noiseAt(gl_FragCoord.xy+clockTime)-.5)*2.;
-  }
-  snow+=(fleck-.5)*grain+step(.96,fleck)*snowGain+band*grain*(.65-fleck);
+  // Crossfade two fields at 2 Hz with constant power, including across clock wrap.
+  float tick=floor(clockTime*2.);
+  float angle=1.57079633*smoothstep(0.,1.,fract(clockTime*2.));
+  float xPair=floor(gl_FragCoord.x*.5);
+  float field=cos(angle)*snowSample(xPair,gl_FragCoord.y,tick)
+             +sin(angle)*snowSample(xPair,gl_FragCoord.y,tick+1.);
+  float phase=fract(clockTime);
+  float band=max(0.,1.-abs(tex.y-scanY)*115.)*smoothstep(0.,.03,phase)*(1.-smoothstep(.065,.095,phase));
+  // Sparse short horizontal streaks, opposite polarities in adjacent runs.
+  float sx=gl_FragCoord.x+64.*noiseAt(vec2(gl_FragCoord.y,1.));
+  float lane=floor(sx/24.);
+  float spark=cos(angle)*snowSample(lane,gl_FragCoord.y+71.,tick)
+             +sin(angle)*snowSample(lane,gl_FragCoord.y+71.,tick+1.);
+  float trace=(1.-2.*mod(floor(sx/12.),2.))*spark*smoothstep(.38,.55,abs(spark)/(grain+snowGain));
+  float polarity=1.-2.*mod(floor(gl_FragCoord.x),2.);
+  snow=(.52*polarity*field+.72*trace)*(1.+.35*band);
  }
  vec2 dx=vec2(pixel.x,0.),dy=vec2(0.,pixel.y);
  vec4 sampleFrame=texture2D(frame,uv);
@@ -15900,7 +15929,7 @@ const film=new T.ShaderMaterial({depthTest:false,depthWrite:false,uniforms,
  }
  c=mix(c,vec3(.69,.79,.86),streak*.34+bead);
  c=max(vec3(0.),c+.04*clamp(4.*c-around,vec3(-.9),vec3(.9)));
- gl_FragColor=vec4(c*(1.-min(.34,grain)*1.6*r),1.);
+ gl_FragColor=vec4(c*(1.-edgeShade*1.6*r),1.);
  #include <tonemapping_fragment>
  #include <colorspace_fragment>
  if(flir>.5){
@@ -15921,6 +15950,21 @@ const film=new T.ShaderMaterial({depthTest:false,depthWrite:false,uniforms,
  gl_FragColor.rgb*=vec3(1.06,1.,.87)*(.94+.06*sin(gl_FragCoord.y*2.1));
  }
  gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(1.,.98,.9),flare);
+ // Chroma dropout and moving rainbow interference in display space.
+ float dropout=emiMix*smoothstep(.31,.59,degradation);
+ if(dropout>0.){
+  const vec3 weights=vec3(.2126,.7152,.0722);
+  vec3 rgb=clamp(gl_FragColor.rgb,0.,1.);
+  float luma=dot(rgb,weights);
+  float y=fract(tex.y-clockTime*.25);
+  float grayMask=smoothstep(-.3,.75,sin(18.84956*y+1.7*tex.x));
+  rgb=mix(rgb,vec3(luma),dropout*(.34+.66*grayMask));
+  float stripe=1.-smoothstep(.035,.105,abs(y-.5));
+  vec3 hue=cos(76.*y+tex.x*2.+vec3(0.,2.0944,4.1888));
+  float room=min(min(rgb.r,rgb.g),min(rgb.b,1.-max(rgb.r,max(rgb.g,rgb.b))));
+  rgb+=(hue-dot(hue,weights))*min(.14,.55*room)*stripe*dropout;
+  gl_FragColor.rgb=rgb;
+ }
  gl_FragColor.rgb+=snow+(noiseAt(gl_FragCoord.xy)+noiseAt(gl_FragCoord.yx+17.)-1.)/255.;
  }`});
 post.add(new T.Mesh(new T.PlaneGeometry(2,2),film));
@@ -16115,6 +16159,10 @@ function updateTransmission(flight,now){
  }
  const strength=flight&&prefs.emi?prefs.grain/100:0;
  const weak=Math.min(1,u.loss.value/1.8),hit=flight?Math.min(1,damage/6):0;
+ // LQ already includes damage and RF interference. Avoid adding them twice.
+ u.degradation.value=strength?Math.max(weak,hit,jamLevel):0;
+ u.emiMix.value=Math.min(1,strength*5);
+ u.edgeShade.value=strength*.18;
  u.grain.value=Math.min(.26,strength*(.18+.38*weak+.32*hit+1.05*jamLevel));
  u.snowGain.value=Math.min(.26,strength*(hit*.85+1.25*jamLevel));
  const slot=Math.floor(now/1000),phase=now%1000;
@@ -16257,7 +16305,7 @@ function draw(now){
  cam.fov=flight?360/Math.PI*Math.atan(Math.tan(wide*Math.PI/360)/Math.max(1,cam.aspect)):state==='boom'?(hit.name.startsWith('歼-20')?Math.min(110,360/Math.PI*Math.atan(.68/Math.min(1,cam.aspect))):cam.aspect<1?61:48):cam.aspect<1?87:68;
  cam.near=flightNear(cam.position);cam.updateProjectionMatrix();
  uniforms.pixel.value.set(1/pixels.x,1/pixels.y);
- uniforms.clockTime.value=Math.floor(now*.06)%4096;
+ uniforms.clockTime.value=(now%1024000)*.001;
  flir.value=flight?prefs.flir:0;
  uniforms.lens.value=flight?prefs.lens:0;uniforms.colorMode.value=flight?(visionOverride??prefs.color):0;updateTransmission(flight,now);
  uniforms.flare.value=state==='boom'?Math.min(.87,peak/6800)*Math.exp(-pulse/.047):0;
