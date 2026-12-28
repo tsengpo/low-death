@@ -11140,48 +11140,44 @@ function showTarget(t,visible,delayed=false){
 }
 const bombCapacity=6,resupplySeconds=12;
 let bomber=false,down=false,ammo,reload,bomb,damage,immune,notice,noticeEnd,heading;
-// Shared cosmetic prop. Bake paint and trim into one vertex stream per mesh.
+// Local -Y points toward the probe. Both rack and falling mesh share this stream.
+const probeReach=.33;
 function storeArt(){
- const c=document.createElement('canvas');c.width=512;c.height=128;
- const g=c.getContext('2d');
- g.fillStyle='#fff';g.fillRect(0,0,512,128);
- g.fillStyle='#67734d';g.fillRect(0,0,512,112);
- g.fillStyle='#ffbf43';g.fillRect(0,9,512,6);
- g.fillStyle='#f2ead3';g.font='bold 28px sans-serif';g.textAlign='center';
- for(const x of [128,384]){g.save();g.translate(x,61);g.rotate(Math.PI/2);g.fillText('训练',0,10);g.restore()}
- let seed=115;
- for(let i=0;i<950;i++){
-  seed=seed*16807%2147483647;
-  g.fillStyle=i%3?'#22292166':'#ede8da88';g.fillRect(seed%512,(seed>>10)%110,1+i%5,1)
- }
- const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;
- const mat=new T.MeshStandardMaterial({map,vertexColors:true,metalness:.36,roughness:.58});
- let pos=[],norm=[],uv=[],rgb=[],count=0;
- function add(geo,color,x,y,z,angle=0){
+ const mat=new T.MeshStandardMaterial({vertexColors:true,metalness:.36,roughness:.52});
+ let pos=[],norm=[],rgb=[],count=0;
+ function add(geo,color,x=0,y=0,z=0,angle=0){
   const b=geo.toNonIndexed();b.translate(x,y,z);b.rotateY(angle);
-  const a=b.attributes,tint=new T.Color(color??0xffffff);
+  const a=b.attributes,tint=new T.Color(color);
   pos.push(...a.position.array);norm.push(...a.normal.array);
-  for(let i=0;i<a.uv.count;i++){
-   if(color==null)uv.push(a.uv.getX(i),.125+.875*a.uv.getY(i));else uv.push(.5,.04);
-   rgb.push(tint.r,tint.g,tint.b)
-  }
+  for(let i=0;i<a.position.count;i++)rgb.push(tint.r,tint.g,tint.b);
   count++
  }
  function merge(){
   const geo=new T.BufferGeometry();
-  for(const [name,data,n] of [['position',pos,3],['normal',norm,3],['uv',uv,2],['color',rgb,3]])
-   geo.setAttribute(name,new T.Float32BufferAttribute(data,n));
+  for(const [name,data] of [['position',pos],['normal',norm],['color',rgb]])
+   geo.setAttribute(name,new T.Float32BufferAttribute(data,3));
   geo.computeBoundingBox();geo.userData.parts=count;
-  pos=[];norm=[];uv=[];rgb=[];count=0;
+  pos=[];norm=[];rgb=[];count=0;
   return new T.Mesh(geo,mat)
  }
- const metal=0x838b87,green=0x576344;
- add(new T.CylinderGeometry(.105,.105,.32,20,1,false,-Math.PI/2),null,0,0,0);
- add(new T.SphereGeometry(.104,20,8),green,0,-.154,0);
- add(new T.CylinderGeometry(.026,.031,.046,12),metal,0,-.27,0);
- add(new T.CylinderGeometry(.046,.104,.13,16),green,0,.225,0);
- for(let i=0;i<4;i++)add(new T.BoxGeometry(.112,.135,.009),green,.096,.261,0,i*Math.PI/2);
- for(const y of [-.09,.09])add(new T.TorusGeometry(.019,.005,5,12),metal,.112,y,0);
+ const metal=0x828b94,steel=0x535e69;
+ function lathe(profile,color){
+  add(new T.LatheGeometry(profile.map(([r,y])=>new T.Vector2(r,y)),24),color)
+ }
+ lathe([[0,-.238],[.033,-.238],[.063,-.21],[.086,-.174],[.098,-.14],
+  [.106,-.092],[.108,-.042],[.104,.01],[.091,.067],[.066,.126],
+  [.035,.18],[.028,.204],[.028,.312],[0,.312]],0xa2a9af);
+ lathe([[.087,-.174],[.099,-.14]],0xffca21);
+ for(let i=0;i<4;i++)add(new T.BoxGeometry(.091,.102,.009),metal,.068,.255,0,i*Math.PI/2);
+ lathe([[.112,.253],[.122,.253],[.122,.309],[.112,.309],[.112,.253]],steel);
+ add(new T.CylinderGeometry(.035,.023,.025,16),steel,0,-.245,0);
+ const coil=[];
+ for(let i=0;i<=48;i++){
+  const a=i*Math.PI/6;
+  coil.push(new V(.017*Math.cos(a),-.256-.066*i/48,.017*Math.sin(a)))
+ }
+ add(new T.TubeGeometry(new T.CatmullRomCurve3(coil),48,.0045,6,false),0xd1d6db);
+ add(new T.CylinderGeometry(.022,.014,.011,16),metal,0,-probeReach+.0055,0);
  const item=merge();
  add(new T.BoxGeometry(.04,.39,.097),0x353c40,.174,0,0);
  for(const y of [-.09,.09])add(new T.BoxGeometry(.055,.03,.055),metal,.137,y,0);
@@ -11211,7 +11207,7 @@ function drawCord(){
 }
 function tell(s){notice=s;noticeEnd=elapsed+2}
 const dropOffset=.2,dropRadius=.16,dropGravity=9.81;
-const landing=new V();
+const landing=new V(),groundSample=new V();
 // Arcade drift ramps up as the store falls. Freeze wind at release.
 function windDrift(t,wind){
  return wind*(t+Math.expm1(-t))
@@ -11224,11 +11220,13 @@ function crosswind(){
  if(prefs.climate!==4||!prefs.wind)return prefs.wind;
  return prefs.wind*(.55+.30*rainFront()+.15*Math.sin(elapsed*Math.PI/3))
 }
+function dropTilt(age){return Math.PI/2*Math.exp(-6*age)}
+function groundClearance(age){return Math.max(dropRadius,probeReach*Math.cos(dropTilt(age)))}
 function predictGround(){
  const wind=crosswind();
  // Find the first terrain crossing, then resolve it at the game's physics step.
  function above(t){
-  return p.y-dropOffset+(v.y-.5*dropGravity*t)*t>floorAt(p.x+v.x*t+windDrift(t,wind),p.z+v.z*t)+dropRadius
+  return p.y-dropOffset+(v.y-.5*dropGravity*t)*t>floorAt(p.x+v.x*t+windDrift(t,wind),p.z+v.z*t)+groundClearance(t)
  }
  let tick=4;
  while(tick<1800&&above(tick/120))tick+=4;
@@ -11265,16 +11263,33 @@ function fall(dt){
  if(!bomb)return;
  const {pos,vel}=bomb;
  const age=bomb.age+=dt;
- payload.rotation.set(.32*Math.sin(age*8)*Math.exp(-age*2),age*2,1.571*Math.cos(age*5)*Math.exp(-age*2.5),'YXZ');
+ payload.rotation.set(0,age*1.4,dropTilt(age),'YXZ');
  previous.copy(pos);pos.addScaledVector(vel,dt);pos.y-=.5*dropGravity*dt*dt;vel.y-=dropGravity*dt;
  const drift=windDrift(age,bomb.wind);
  pos.x+=drift-bomb.drift;bomb.drift=drift;
- const t=collision(previous,pos,dropRadius);
- if(!t&&pos.y>floorAt(pos.x,pos.z)+dropRadius)return;
+ const travel=previous.distanceTo(pos);
+ let t=collision(previous,pos,dropRadius);
+ // collision clips the segment to the first solid. Resolve earlier ground contact too.
+ const end=t&&travel?previous.distanceTo(pos)/travel:1;
+ if(pos.y<=floorAt(pos.x,pos.z)+groundClearance(age-dt+dt*end)){
+  let lo=0,hi=1;
+  for(let i=0;i<12;i++){
+   const mid=(lo+hi)/2;
+   const q=groundSample.lerpVectors(previous,pos,mid);
+   if(q.y<=floorAt(q.x,q.z)+groundClearance(age-dt+dt*end*mid))hi=mid;
+   else lo=mid
+  }
+  pos.lerpVectors(previous,pos,hi);pos.y=floorAt(pos.x,pos.z);
+  if(hi<1)t=null
+ }else if(!t)return;
  bomb=null;payload.visible=false;if(!ammo)reload=resupplySeconds;
  if(t==='approach'){strikeApproach(pos,dropRadius*2+.01);if(sortie)sortie.success++;return}
  if(t&&t!=='tree'&&t!=='wall'){if(sortie&&!isEscortCar(t))sortie.success++;noticeEnd=0;explode(t)}
- else tell('未命中 · 繼續攻擊')
+ else{
+  const hitNearby=areaImpact(pos,6,3,false);
+  if(hitNearby){if(sortie)sortie.success++;tell('爆炸波及目標')}
+  else tell('未命中 · 繼續攻擊')
+ }
 }
 const swivel=new T.Matrix4(),tilt=new T.Matrix4(),elevate=new T.Matrix4();
 // Keep the authored meshes and instance pools. Only their poses change.
@@ -12622,11 +12637,13 @@ function tickApproach(dt){
  a.box.min.set(-1.2,1,-8.45).add(o);a.box.max.set(1.2,3.8,8.45).add(o);
  a.span.min.set(-4.9,1.97,-5.32).add(o);a.span.max.set(4.9,2.67,1.5).add(o)
 }
-// Support splash only. Direct drone/bomb impacts and chain kills remain lethal.
-function supportImpact(q,r,core=r){
+// Share splash damage and effects while keeping support statistics separate.
+function supportImpact(q,r,core=r){areaImpact(q,r,core,true)}
+function areaImpact(q,r,core,support){
  const planeHit=strikeApproach(q,r);
  const victims=targets.filter(t=>t.g.visible&&t.bounds.distanceToPoint(q)<=r&&t.boxes.some(b=>b.distanceToPoint(q)<=r));
- if(sortie){sortie.rounds++;if(planeHit||victims.some(t=>!t.decoy&&!isEscortCar(t)))sortie.supportHits++}
+ const scored=planeHit||victims.some(t=>!t.decoy&&!isEscortCar(t));
+ if(support&&sortie){sortie.rounds++;if(scored)sortie.supportHits++}
  victims.sort((a,b)=>a.center.distanceToSquared(q)-b.center.distanceToSquared(q));
  for(const t of victims){
   if(!t.g.visible)continue;
@@ -12652,6 +12669,7 @@ function supportImpact(q,r,core=r){
   emit('dust',o,u,r*.51,1.8,true);
   emit('fire',o,u.clone().multiplyScalar(.46).setY(r*.6),r*.73,.86,true)
  }
+ return scored
 }
 function tickSupport(dt){
  if(!online&&state==='flight'&&chains.length)tickChains(dt);
