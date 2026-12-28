@@ -422,6 +422,7 @@ button:disabled{opacity:.45}
  content:"戰役　／　單圖最佳　★ 100　★★ 500　★★★ 1,000 分";
  grid-column:1/-1;order:-2;color:var(--lit);font-weight:700
 }
+#hud[data-gamepad="true"] :is(.pad,#actions,#fc,#swap,#supportToggle){display:none!important}
 </style></head><body>
 
 <section id="menu">
@@ -14117,9 +14118,39 @@ function collision(a,b,margin,ignore=null){
  if(result)b.copy(a).addScaledVector(trajectory.direction,nearest);
  return result
 }
+const connectedPads=new Set();
+let touchControlsHidden=false;
+function syncTouchControls(){
+ const hide=connectedPads.size>0;
+ if(hide===touchControlsHidden)return;
+ touchControlsHidden=hide;
+ if(hide){
+  pads.forEach(a=>a.clear());
+  releasePointer=null
+ }
+ $('hud').dataset.gamepad=String(hide)
+}
+window.addEventListener('gamepadconnected',e=>{
+ connectedPads.add(e.gamepad.index);
+ syncTouchControls()
+});
+window.addEventListener('gamepaddisconnected',e=>{
+ connectedPads.delete(e.gamepad.index);
+ syncTouchControls()
+});
 function readController(){
- try{return Array.from(navigator.getGamepads?.()||[]).find(g=>g?.connected&&g.axes.length>=4)}
- catch{return undefined}
+ let devices;
+ try{devices=navigator.getGamepads?.()}catch{return}
+ if(!devices)return;
+ connectedPads.clear();
+ let active;
+ for(const g of devices){
+  if(!g?.connected)continue;
+  connectedPads.add(g.index);
+  if(!active&&g.axes.length>=4)active=g
+ }
+ syncTouchControls();
+ return active
 }
 const hoverPoint=new V(),cameraRight=new V();
 let holdingXZ=false,holdingY=false;
