@@ -5627,14 +5627,16 @@ const airborne=(()=>{
  const mesh=new T.Mesh(geo,mat);mesh.frustumCulled=false;mesh.name='風中微塵與雁群';mesh.userData.slots=wings/4;
  scene.add(mesh);return mesh
 })();
-// Keep resolved values out of saved preferences. Replacements share the same draw.
-const rolledWeather={daytime:0,climate:0,wind:0};
+// Draw all three at round start so switching back to random never rerolls.
+let rolledWeather={daytime:0,climate:0,wind:0};
 function timeSlot(){return prefs.daytime===4?rolledWeather.daytime:prefs.daytime}
 function weatherSlot(){return prefs.climate===6?rolledWeather.climate:prefs.climate}
-function rollWeather(key){
- if((!key||key==='daytime')&&prefs.daytime===4)rolledWeather.daytime=Math.floor(Math.random()*4);
- if((!key||key==='climate')&&prefs.climate===6)rolledWeather.climate=Math.floor(Math.random()*6);
- if((!key||key==='gust')&&prefs.gust===3)rolledWeather.wind=(Math.random()<.5?-1:1)*(3+Math.floor(Math.random()*8))
+function rollWeather(){
+ rolledWeather={
+  daytime:Math.floor(Math.random()*4),
+  climate:Math.floor(Math.random()*6),
+  wind:(Math.random()<.5?-1:1)*(3+Math.floor(Math.random()*8))
+ }
 }
 function setTimeOfDay(){
  const slot=timeSlot();
@@ -11586,7 +11588,8 @@ function rainFront(){
  return .5-.5*Math.cos(elapsed*Math.PI/30)
 }
 function crosswind(){
- const limit=prefs.gust===3?rolledWeather.wind:prefs.wind;
+ if(prefs.gust===3)return rolledWeather.wind;
+ const limit=prefs.wind;
  const climate=weatherSlot();
  if(!limit||prefs.gust===1||(!prefs.gust&&climate!==4&&climate!==5))return limit;
  if(!prefs.gust&&climate===4)return limit*(.55+.30*rainFront()+.15*Math.sin(elapsed*Math.PI/3));
@@ -12567,7 +12570,7 @@ function loseDrone(reason){
 function tickSignal(){
  if(performance.now()<signalUntil){paintSnow();return}
  $('signalLoss').hidden=true;
- start(true);flightCamera(0);
+ start({replacement:true});flightCamera(0);
  // Resolve the blackout interval after the overlay closes, including any deadline.
  if(operation?.running){tickOperation(3);if(state==='flight')updateHUD()}
 }
@@ -13728,13 +13731,14 @@ function closeOperation(){
  $('routeTags').replaceChildren();resetTargets();selectLevel(3);
  levels[0]=o.free;bomber=o.role;operation=null
 }
-function start(replacement=false){
+function start({replacement=false,keepWeather=replacement}={}){
  if(!replacement)resetApproach();
  if(operation&&replacement!==true)resetOperation();
  if(replacement!==true)visionOverride=null;
  paintFC();
  if(state==='boom')return;
- if(replacement!==true){clearSupport();rollWeather()}
+ if(!replacement)clearSupport();
+ if(!keepWeather)rollWeather();
  last=performance.now();lag.identity();syncButtons();
  if(replacement!==true&&!racing&&!online&&hits===targets.length){levels[mapId].doctrine=null;targets.forEach(t=>showTarget(t,true));score=hits=0}
  if(online||racing)sortie=null;
@@ -13756,7 +13760,7 @@ function start(replacement=false){
  $('rear').textContent='後視';$('view').textContent='俯視';$('drop').hidden=racing;$('view').hidden=false;
  $('menu').hidden=true;$('hud').hidden=false;$('brief').hidden=false;updateHUD()
 }
-$('go').onclick=advance;$('reset').onclick=()=>start(bomberMode());
+$('go').onclick=advance;$('reset').onclick=()=>start({replacement:bomberMode(),keepWeather:true});
 function finish(msg,raceWon=false,firstWin=false,forceDebrief=false){
  if(bomberMode()&&state==='boom'&&!forceDebrief){
   $('confirmHit').hidden=true;$('hud').dataset.blast='false';
@@ -13765,7 +13769,7 @@ function finish(msg,raceWon=false,firstWin=false,forceDebrief=false){
  }
  if(online||(bomberMode()&&state==='flight')){
   $('confirmHit').hidden=true;state='flight';
-  start(true);tell(msg+' · 已換機');return
+  start({replacement:true});tell(msg+' · 已換機');return
  }
  if(sortie&&!bomber&&state==='flight')sortie.shots++;
  clearSupport();resetFire();payload.visible=false;bomb=null;
@@ -16436,7 +16440,6 @@ function save(){try{localStorage.lpPrefs=JSON.stringify(prefs)}catch{}}
 function applySettings(key,persist=true){
  if(guide&&(key==='axes'||key==='reset'))stopGuide('');
  if(key==='ratchet'||key==='reset')clearControls();
- if(state==='paused'||state==='flight')rollWeather(key);
  if(key==='daytime'||key==='reset'){setTimeOfDay();photosReady=false}
  if(key==='color'||key==='reset')visionOverride=null;
  if(!key||key==='scale'||key==='resolution'||key==='reset'){
@@ -16698,7 +16701,7 @@ function leaveFlight(n){
  clearInput();resetFire();bomb=null;payload.visible=false;
  if(!n)selectLevel(3);panel(n)
 }
-$('prepare').onclick=()=>leaveFlight(3);
+$('prepare').onclick=()=>{returningToPrep=!racing&&!operation&&hits<targets.length;leaveFlight(3)};
 $('home').onclick=()=>leaveFlight(0);
 $('restart').onclick=()=>{if(racing||operation)return start();levels[mapId].doctrine=null;targets.forEach(t=>showTarget(t,true));hits=score=0;start()};
 // Use actual frame intervals before the physics clamp. One slow window
@@ -16819,7 +16822,7 @@ function coverView(){
  drone.scale.setScalar(tall?Math.min(.85,cam.aspect*1.5):1.12)
 }
 const names=['平原戰線','山地峽谷','海岸登陸','解放軍空軍基地','港口','城市巷戰'];
-let stepMenu=0,photosReady=false;
+let stepMenu=0,photosReady=false,returningToPrep=false;
 function* thumbnails(){
  if(photosReady)return;
  const saved=mapId;
@@ -16845,6 +16848,7 @@ function briefing(){
 }
 function panel(n){
  if(guide&&n!==5)stopGuide('');
+ if(n!==3&&n!==5)returningToPrep=false;
  $('go').onclick=advance;
  paintFC();
  $('debrief').hidden=true;
@@ -16902,11 +16906,14 @@ function menuPad(){
  $(ids[i]).focus()
 }
 function advance(){
- if(stepMenu===7&&state==='menu')return;
+ if(state==='signal'||(stepMenu===7&&state==='menu'))return;
  if(stepMenu===5)back();
  else if(stepMenu<2)panel(stepMenu+1);
  else if(stepMenu===2)enterCampaign(mapId);
- else start()
+ else{
+  const retry=stepMenu===4&&!racing&&!operation&&hits<targets.length;
+  start({keepWeather:retry||(stepMenu===3&&returningToPrep)})
+ }
 }
 function back(){
  if(stepMenu===7){if(!$('go').hidden)panel(0);else disconnect();return}
@@ -17091,7 +17098,7 @@ $('resetAll').onclick=()=>{
  selectLevel(id);$('resetAll').textContent='六圖已重置 · 保留歷史戰績'
 };
 function resetTargets(){levels[mapId].doctrine=null;if(sortie)sortie.raids=[];resetApproach();chains.length=0;targets.forEach(t=>showTarget(t,true));score=hits=0;resetFire()}
-$('restoreTargets').onclick=()=>{resetTargets();briefing()};
+$('restoreTargets').onclick=()=>{returningToPrep=false;resetTargets();briefing()};
 const parallax={x:0,y:0},points=new Map(),view={yaw:0,angle:.5,r:145,spin:true};
 function endTour(){$('tourBar').hidden=true;points.clear();selectLevel(3);panel(0)}
 const focusPoint=new V();
