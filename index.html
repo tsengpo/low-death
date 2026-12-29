@@ -1,6 +1,6 @@
 <!doctype html><html lang="zh-Hant"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<title>末端俯衝 LOWPASS</title>
+<title>低空死神 LOW DEATH</title>
 <style>
 *{box-sizing:border-box;user-select:none;touch-action:none}
 body{margin:0;background:#16232a;color:#fafaf3;font:600 15px system-ui,sans-serif;overflow:hidden}
@@ -462,7 +462,7 @@ button:disabled{opacity:.45}
 #transferStatus{grid-column:1/-1;color:var(--lit)}
 </style></head><body>
 <div id="loadPanel" role="status">
- <strong>LOWPASS</strong><span id="loadText">初始化引擎　0%</span>
+ <strong>LOW DEATH</strong><span id="loadText">初始化引擎　0%</span>
  <progress id="loadBar" max="100" value="0"></progress>
  <button id="retryBoot" hidden>重新載入主選單</button>
 </div>
@@ -471,7 +471,7 @@ button:disabled{opacity:.45}
  const panel=document.getElementById('loadPanel'),retry=document.getElementById('retryBoot');
  retry.onclick=()=>{const url=new URL(location.href);url.searchParams.delete('smoke');location.replace(url.href)};
  function failure(error){
-  console.error('LOWPASS',error);
+  console.error('LOW DEATH',error);
   try{if(window.recoverFlight?.())return}catch(e){console.error(e)}
   panel.hidden=false;retry.hidden=false;document.getElementById('loadBar').hidden=true;
   document.getElementById('loadText').textContent='無法繼續執行，請重新載入。若問題持續，請確認瀏覽器支援 WebGL 2 並啟用硬體加速。'
@@ -487,7 +487,7 @@ button:disabled{opacity:.45}
 
 <section id="menu">
 <small id="tag">02　/　空軍基地　　·　　WEBGL</small>
-<h1>LOWPASS</h1><h2 id="titleText">末端俯衝</h2>
+<h1>LOW DEATH</h1><h2 id="titleText">低空死神</h2>
 <p id="mission">解放軍空軍基地　／　FPV 撞擊任務<br>從安全區起飛，俯衝摧毀基地目標。</p>
 <div id="debrief" hidden tabindex="0" role="region" aria-label="戰損評估報告"><b id="bdaSummary"></b>
 <div id="bdaDetails"></div><span id="bdaProgress"></span><div id="resultTabs">
@@ -17969,9 +17969,9 @@ function panel(n){
  $('endSortie').textContent=operation?'中止任務（判負）':'結束任務';
  if(operation){$('prepare').hidden=true;if(n===4)$('restart').hidden=true}
  $('menu').scrollTop=0;
- if(n===7){state='menu';$('go').hidden=true;$('tag').textContent='末端俯衝　／　任務中心';return}
+ if(n===7){state='menu';$('go').hidden=true;$('tag').textContent='低空死神　／　任務中心';return}
  if(n===5||n===6){
-  $('tag').textContent='末端俯衝　／　'+(n===6?'暫停':'設定');
+  $('tag').textContent='低空死神　／　'+(n===6?'暫停':'設定');
   $('titleText').textContent=n===6?'飛行暫停':'遊戲設定';
   if(n===5){
    $('flightHelp').textContent=bomberMode()?'投彈機　ANGLE 自穩 45°　／　飛控已鎖定':'ANGLE 最大傾角 45°，回中自穩　／　ACRO 手動角速度';
@@ -17984,7 +17984,7 @@ function panel(n){
  }
  if(n===4)return
  state='menu';$('tag').textContent=['WEBGL 2　·　'+backend+'　·　'+(hdr?'16F':'8 位元'),'01   /   操作','02   /   戰場','03   /   機種'][n];
- $('titleText').textContent=['末端俯衝','搖桿選擇','選擇地圖','選擇機種'][n];
+ $('titleText').textContent=['低空死神','搖桿選擇','選擇地圖','選擇機種'][n];
  $('mission').innerHTML=['六處戰場　／　兩種機型　·　拖曳封面環視','觸控與手柄共用　／　左右桿水平軸為偏航、橫滾',n===2?'數字鍵 1–6 選圖　·　各地戰果分開累計<br>'+dailyLine(dailyChallenge()):'',''][n];
  $('go').textContent=['搖桿選擇　↗','選擇地圖　↗','','開始出擊　↗'][n];
  $('us').className=mode===2?'selected':'';$('jp').className=mode===1?'selected':'';
