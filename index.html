@@ -5737,6 +5737,35 @@ function vehiclePaint(){
    }
   }
  }
+ // Wear layer over the camo: dust film, mud speckle, scratches and paint
+ // chips, all wrapped so the tile stays seamless. Alpha-blended in place.
+ const blend=(x,y,hex,a)=>{
+  const i=(((y&(n-1))*n+(x&(n-1)))<<2);
+  pixels[i]+=((hex>>16)-pixels[i])*a;
+  pixels[i+1]+=(((hex>>8)&255)-pixels[i+1])*a;
+  pixels[i+2]+=((hex&255)-pixels[i+2])*a
+ };
+ for(let i=0;i<170;i++){ // settled dust, soft-edged
+  const cx=rand()*n,cy=rand()*n,r=18+rand()*54,a=.05+rand()*.11;
+  for(let y=-r;y<r;y+=2)for(let x=-r;x<r;x+=2){
+   const d=(x*x+y*y)/(r*r);if(d<1)blend(cx+x,cy+y,0x9a8a68,a*(1-d))
+  }
+ }
+ for(let i=0;i<9000;i++){ // mud speckle
+  const cx=rand()*n,cy=rand()*n,r=1+rand()*3;
+  for(let y=0;y<r;y++)for(let x=0;x<r;x++)blend(cx+x,cy+y,0x5c4a33,.16+rand()*.22)
+ }
+ for(let i=0;i<420;i++){ // scratches down to primer / bare metal
+  let x=rand()*n,y=rand()*n;const a=rand()*6.283,l=12+rand()*80;
+  const hex=rand()<.6?0xb8b4a0:0x3a3f3a;
+  for(let j=0;j<l;j++){blend(x,y,hex,.32);x+=Math.cos(a);y+=Math.sin(a)}
+ }
+ for(let i=0;i<2600;i++){ // paint chips, a few rusting
+  const cx=rand()*n,cy=rand()*n,hex=rand()<.14?0x7a5238:0x4a4d44;
+  blend(cx,cy,hex,.5);blend(cx+1,cy,hex,.35);blend(cx,cy+1,hex,.3)
+ }
+ for(let i=0;i<40000;i++) // sun-fade grain
+  blend(rand()*n,rand()*n,rand()<.5?0xcfc9a8:0x2c2f28,.07);
  const map=new T.DataTexture(pixels,n,n,T.RGBAFormat);
  map.name='vehicle-camo';map.colorSpace=T.SRGBColorSpace;
  map.wrapS=map.wrapT=T.RepeatWrapping;map.generateMipmaps=true;
@@ -5747,7 +5776,7 @@ function texture(kind){
  if(kind==='camo')return vehiclePaint();
  const a=document.createElement('canvas'),n=a.width=a.height=['paving','grass','wall'].includes(kind)?2048:1024;
  let seed=kind.length*829;const c=a.getContext('2d'),rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
- c.fillStyle=({grass:'#778052',paving:'#b2b1a7',wall:'#e4e1db',metal:'#ebeff2'})[kind];c.fillRect(0,0,n,n);
+ c.fillStyle=({grass:'#778052',paving:'#b2b1a7',wall:'#e4e1db',metal:'#ebeff2',roof:'#e9e9e5',hull:'#e8e9e6',tank:'#eceae2'})[kind];c.fillRect(0,0,n,n);
  if(kind==='paving'||kind==='grass'){
   for(let j=0;j<198000;j++){
    c.fillStyle=j%2?'#2422132a':'#fffde52b';
@@ -5797,6 +5826,96 @@ function texture(kind){
    c.beginPath();c.arc(31,441,976+j*166+k*3,.18+i*.009,.188+i*.009);c.stroke()
   }
  }
+ if(kind==='paving'){
+  // Oil and fuel stains, drawn wrapped so the tile stays seamless.
+  for(let i=0;i<90;i++){
+   const x=rand()*n,y=rand()*n,r=26+rand()*120;
+   for(let dx=-n;dx<=n;dx+=n)for(let dy=-n;dy<=n;dy+=n){
+    const u=x+dx,v=y+dy;if(u+r<0||v+r<0||u-r>n||v-r>n)continue;
+    const stain=c.createRadialGradient(u,v,0,u,v,r);
+    stain.addColorStop(0,'#1d1a14'+(i%3?'30':'1c'));stain.addColorStop(.72,'#26201914');
+    stain.addColorStop(1,'#26201900');c.fillStyle=stain;
+    c.save();c.translate(u,v);c.scale(1,.55+rand()*.5);c.translate(-u,-v);
+    c.beginPath();c.arc(u,v,r,0,6.283);c.fill();c.restore()
+   }
+  }
+  // Hairline cracks wandering across slabs.
+  for(let i=0;i<64;i++){
+   let x=rand()*n,y=rand()*n,a=rand()*6.283;
+   c.strokeStyle='#2e2b25'+(i%2?'55':'38');c.lineWidth=1+rand()*1.4;
+   c.beginPath();c.moveTo(x,y);
+   for(let j=0;j<26;j++){a+=rand()*.9-.45;x+=Math.cos(a)*(8+rand()*16);
+    y+=Math.sin(a)*(8+rand()*16);c.lineTo(x,y)}
+   c.stroke()
+  }
+  // Dust settled along slab edges.
+  for(let i=0;i<2600;i++){
+   const edge=512*Math.floor(rand()*4);
+   c.fillStyle=rand()<.5?'#8a7a5c2e':'#6d60462a';
+   if(rand()<.5)c.fillRect(rand()*n,edge+rand()*22-11,3+rand()*22,2+rand()*4);
+   else c.fillRect(edge+rand()*22-11,rand()*n,2+rand()*4,3+rand()*22)
+  }
+ }
+ if(kind==='roof'){
+  // Whole-roof sheet: standing seams, rivets, patches, water streaks and
+  // grime at the perimeter. Near-white so the part colour still tints it.
+  for(let i=0;i<130;i++){ // dust and ponding stains
+   const x=rand()*n,y=rand()*n,r=30+rand()*150;
+   const wash=c.createRadialGradient(x,y,0,x,y,r);
+   wash.addColorStop(0,i%3?'#8a7a5c22':'#3c41451f');wash.addColorStop(1,'#88887700');
+   c.fillStyle=wash;c.fillRect(x-r,y-r,r*2,r*2)
+  }
+  for(let i=0;i<7;i++){ // repair patches
+   const x=rand()*(n-220),y=rand()*(n-220),w=90+rand()*190,h=70+rand()*160;
+   c.fillStyle=rand()<.5?'#ffffff2b':'#4a50542b';c.fillRect(x,y,w,h);
+   c.strokeStyle='#33383c66';c.lineWidth=3;c.strokeRect(x,y,w,h);
+   c.fillStyle='#2c303466';
+   for(let j=14;j<w-8;j+=26){c.fillRect(x+j,y+6,4,4);c.fillRect(x+j,y+h-10,4,4)}
+   for(let j=14;j<h-8;j+=26){c.fillRect(x+6,y+j,4,4);c.fillRect(x+w-10,y+j,4,4)}
+  }
+  for(let x=0;x<=n;x+=128){ // standing seams + rivet rows
+   c.fillStyle='#31363b59';c.fillRect(x-2,0,4,n);
+   c.fillStyle='#ffffff73';c.fillRect(x+2,0,2,n);
+   c.fillStyle='#262b2f80';
+   for(let y=18;y<n;y+=44)c.fillRect(x+9,y,4,4)
+  }
+  for(let y=0;y<=n;y+=256){c.fillStyle='#31363b40';c.fillRect(0,y-2,n,4);
+   c.fillStyle='#ffffff4d';c.fillRect(0,y+2,n,2)}
+  for(let i=0;i<46;i++){ // water streaks running off seams
+   const x=128*Math.floor(rand()*8)+4,y=rand()*n*.7,l=90+rand()*300;
+   const streak=c.createLinearGradient(0,y,0,y+l);
+   streak.addColorStop(0,'#3a352a4d');streak.addColorStop(1,'#3a352a00');
+   c.fillStyle=streak;c.fillRect(x,y,3+rand()*7,l)
+  }
+  for(const [x0,y0,x1,y1,rx,ry,rw,rh] of [ // perimeter grime, all sides
+   [0,0,0,64,0,0,n,64],[0,n,0,n-64,0,n-64,n,64],
+   [0,0,64,0,0,0,64,n],[n,0,n-64,0,n-64,0,64,n]]){
+   const edge=c.createLinearGradient(x0,y0,x1,y1);
+   edge.addColorStop(0,'#2e2a224d');edge.addColorStop(1,'#2e2a2200');
+   c.fillStyle=edge;c.fillRect(rx,ry,rw,rh)
+  }
+ }
+ if(kind==='hull'||kind==='tank'){
+  // Near-white so part colour tints it: plate seams, rust weep, grime band.
+  for(let x=0;x<=n;x+=128){c.fillStyle='#2c313855';c.fillRect(x-2,0,4,n);
+   c.fillStyle='#ffffff66';c.fillRect(x+2,0,2,n)}
+  for(let y=0;y<=n;y+=170){c.fillStyle='#2c31384d';c.fillRect(0,y-2,n,4)}
+  for(let i=0;i<90;i++){ // rust streaks running down
+   const x=rand()*n,y=rand()*n*.75,l=60+rand()*300;
+   const st=c.createLinearGradient(0,y,0,y+l);
+   st.addColorStop(0,'#7a4a2a'+(kind==='hull'?'59':'44'));st.addColorStop(1,'#7a4a2a00');
+   c.fillStyle=st;c.fillRect(x,y,3+rand()*9,l)}
+  for(let i=0;i<36;i++){ // scupper / weld grime spots
+   const x=rand()*n,y=rand()*n,r=14+rand()*60;
+   const wsh=c.createRadialGradient(x,y,0,x,y,r);
+   wsh.addColorStop(0,'#3a332a33');wsh.addColorStop(1,'#3a332a00');
+   c.fillStyle=wsh;c.fillRect(x-r,y-r,r*2,r*2)}
+  const band=c.createLinearGradient(0,n*.78,0,n); // waterline / base grime
+  band.addColorStop(0,'#2e3a3400');band.addColorStop(1,kind==='hull'?'#24382e8c':'#4a40338c');
+  c.fillStyle=band;c.fillRect(0,n*.78,n,n*.22);
+  if(kind==='tank')for(let i=0;i<14;i++){ // oil weep below fittings
+   const x=rand()*n;c.fillStyle='#26221c66';c.fillRect(x,n*.3+rand()*n*.3,5+rand()*7,120+rand()*220)}
+ }
  if(kind==='window'){
   for(let j=0;j<4;j++){
    const x=j*256,g=c.createLinearGradient(x,0,x+98,n);
@@ -5804,6 +5923,20 @@ function texture(kind){
    g.addColorStop(.57,'#506677');g.addColorStop(1,'#16252f');
    c.fillStyle=g;c.fillRect(x,0,256,n);
    c.fillStyle='#e1efff28';for(let i=0;i<17;i++)c.fillRect(x,65+26*i,256,6);
+   if(j===1){ // half-drawn warm curtain with vertical folds
+    c.fillStyle='#c9b18cd9';c.fillRect(x+118,0,138,n);
+    for(let i=0;i<9;i++){c.fillStyle=i%2?'#8a73504d':'#fff3d94d';
+     c.fillRect(x+124+i*15,0,6,n)}
+    c.fillStyle='#6d5a3d99';c.fillRect(x+112,0,7,n)
+   }else if(j===2){ // venetian blind pulled to mid height
+    c.fillStyle='#d8d5c8e6';c.fillRect(x,0,256,n*.46);
+    for(let y=10;y<n*.46;y+=22){c.fillStyle='#7c7a6e80';c.fillRect(x,y,256,3);
+     c.fillStyle='#ffffff66';c.fillRect(x,y+3,256,2)}
+    c.fillStyle='#5d5b50';c.fillRect(x,n*.46,256,7)
+   }else if(j===3){ // dark unoccupied pane, faint interior shelf line
+    c.fillStyle='#10161d99';c.fillRect(x,0,256,n);
+    c.fillStyle='#3d4a5433';c.fillRect(x+20,n*.62,216,10)
+   }
    c.fillStyle='#172126';c.fillRect(x,0,13,n);c.fillRect(x,271,256,27);
    c.fillStyle='#b6bcbd';c.fillRect(x+13,0,4,n);c.fillRect(x,298,256,6)
   }
@@ -5850,6 +5983,22 @@ function texture(kind){
   }
   c.restore()
  }
+ // Large render-panel tone patches so big walls are not one flat colour.
+ for(let i=0;i<26;i++){
+  const x=512*Math.floor(rand()*4),y=512*Math.floor(rand()*4);
+  c.fillStyle=rand()<.5?'#5d514233':'#fff8e62b';c.fillRect(x,y,512,512);
+  c.strokeStyle='#3a352b59';c.lineWidth=3;c.strokeRect(x+1.5,y+1.5,509,509)
+ }
+ // Horizontal string courses between storeys.
+ for(let y=0;y<=n;y+=512){
+  c.fillStyle='#332e2659';c.fillRect(0,y-3,n,6);
+  c.fillStyle='#ffffff66';c.fillRect(0,y+3,n,3)
+ }
+ // Tiled skirting band along the foot of the wall (bottom of the sheet).
+ c.fillStyle='#4c443a40';c.fillRect(0,n-150,n,150);
+ for(let x=0;x<=n;x+=128){c.fillStyle='#2e2a244d';c.fillRect(x-2,n-150,4,150)}
+ c.fillStyle='#2e2a2459';c.fillRect(0,n-154,n,5);
+ c.fillStyle='#ffffff59';c.fillRect(0,n-146,n,3);
  const fade=c.createLinearGradient(0,0,0,n);
  fade.addColorStop(.78,'#23180800');fade.addColorStop(1,'#23180845');
  c.fillStyle=fade;c.fillRect(0,0,n,n)
@@ -5905,7 +6054,7 @@ function brushedFinish(){
 }
 const surfaceFinish=mobile?null:brushedFinish();
 if(!mobile&&hdr){scene.environment=daylightProbe();scene.environmentIntensity=.42}
-const maps=Object.fromEntries(['grass','paving','metal','wall','camo','window','fan'].map(k=>[k,texture(k)]));
+const maps=Object.fromEntries(['grass','paving','metal','wall','camo','window','fan','roof','hull','tank'].map(k=>[k,texture(k)]));
 
 // One periodic height tile, independent of scenery RNG. RGBA = soil, sand, shale, turf.
 const terrainRelief=(()=>{
@@ -6629,16 +6778,20 @@ function flightRoof(g,name,x,z,w,d,h){
     part(g,red,s*20.4,6.31,d/2+3.6,.86,12.62,1.31);
     for(let i=0;i<5;i++)part(g,i%2?black:yellow,s*20.4,.38+i*.76,d/2+3.6,.92,.76,1.37)
    }
-   part(g,0x526058,0,h+8.4,0,9.3,.5,d-2);
+   part(g,0x526058,0,h+8.4,0,9.3,.5,d-2).userData.finish='roof';
    part(g,red,0,13,d/2+3.6,43,1.41,1.48);
    sign(g,'大修车间',0,13,d/2+4.4,10,1.3)
   }
   const rise=shed?5.7:dorm?4.1:3.15,span=(w+2)/2,slope=Math.atan(rise/span);
-  const c=shed?(z<0?0x536975:0x6c7b79):dorm?0x934a37:0x485957;
+  const roofRnd=varySeed(x,z,name);
+  const roofFam=shed?[0x536975,0x5d7268,0x4d5f6e,0x6c7b79]
+   :dorm?[0x934a37,0x7e4a3a,0x8a5a3c,0x6e4f42]
+   :garage?[0x485957,0x54624f,0x4a5a63,0x5d5a4c]:[0x5d6a63,0x6a5f4c,0x54626e,0x63544a];
+  const c=roofFam[Math.floor(roofRnd()*roofFam.length)];
   part(g,0xaba58f,0,h+.6,0,span*2,rise,d+.8,pitched);
   for(const s of [-1,1]){
    const r=Math.hypot(span,rise);
-   part(g,c,s*span/2,h+.64+rise/2,0,r+.7,.32,d+2).rotation.z=-s*slope;
+   const panel=part(g,c,s*span/2,h+.64+rise/2,0,r+.7,.32,d+2);panel.rotation.z=-s*slope;panel.userData.finish='roof';
    for(let j=-3;j<=3;j++)part(g,trim,s*span/2,h+.87+rise/2,j*d*.156,r+.56,.13,.15).rotation.z=-s*slope;
    if(shed)for(let j of [-1,1])part(g,glass,s*span*.48,h+.87+rise*.52,j*7,r*.53,.12,3.55).rotation.z=-s*slope
   }
@@ -6687,25 +6840,51 @@ function flightRoof(g,name,x,z,w,d,h){
   part(g,0xd6d4bd,-6,h+2.1,2,4.4,3,4.4,tube);
   for(const y of [1,3.4])part(g,trim,-6,h+y,2,4.5,.25,4.5,tube)
  }
+ const equipRnd=varySeed(x+7,z-3,name);
  for(let j=0;j<(w>26?3:1);j++){
-  const u=(j-1)*w*.27;
-  part(g,0xa8aaa4,u,h+.97,-d*.27,3.1,.74,2.6);
+  if(equipRnd()<.24)continue;
+  const u=(j-1)*w*.27+(equipRnd()-.5)*w*.12;
+  part(g,[0xa8aaa4,0x9aa39b,0xb3aa98][Math.floor(equipRnd()*3)],u,h+.97,-d*.27+(equipRnd()-.5)*2,3.1,.74,2.6);
   part(g,trim,u,h+1.37,-d*.27,1.88,.12,1.88,tube)
  }
 }
 function magazine(g,w,d,h,label){
  // Raised turf above a recessed concrete facade. No windows on the earth side.
+ const rnd=varySeed(g.position.x,g.position.z,label);
+ const pick=a=>a[Math.floor(rnd()*a.length)];
+ const turf=pick([0x737c4c,0x6d7a52,0x7d8455,0x67754a]),door=pick([0x394039,0x424a3c,0x363f3a,0x45483a]);
  part(g,0x898869,0,h/2,0,w,h,d);
- part(g,0x777566,0,h*.5,d*.5+.21,w+1.5,h,.45);
- part(g,0x737c4c,0,h+1.12,-.7,w+2,2.24,d+1,berm);
+ part(g,pick([0x777566,0x7d7a6a,0x716f60]),0,h*.5,d*.5+.21,w+1.5,h,.45);
+ part(g,turf,0,h+1.12,-.7,w+2,2.24,d+1,berm);
  for(const s of [-1,1]){
-  part(g,0x394039,s*3.2,2.36,d*.5+.54,6.35,4.72,.19);
+  part(g,door,s*3.2,2.36,d*.5+.54,6.35,4.72,.19);
+  // Blast-door ribs, centre seam and hinge blocks.
+  for(let j=0;j<3;j++)part(g,trim,s*(1.4+j*1.9),2.36,d*.5+.66,.17,4.5,.1);
+  part(g,black,s*.12,2.36,d*.5+.66,.14,4.72,.1);
+  for(const y of [.7,4])part(g,gray,s*6.25,y,d*.5+.68,.42,.5,.16);
   part(g,yellow,s*6.68,2.4,d*.5+.54,.32,4.8,.22);
   for(let j=0;j<6;j++)part(g,black,s*6.68,.32+j*.76,d*.5+.67,.33,.34,.08);
-  part(g,0x727869,s*16.35,h*.5,d*.5,1.28,h,2.1)
+  part(g,0x727869,s*16.35,h*.5,d*.5,1.28,h,2.1);
+  // Angled blast wing wall and a louvered vent on the facade.
+  const wing=part(g,0x7a7c6c,s*(w*.5-.4),h*.34,d*.5+.9,3.4,h*.68,.5);wing.rotation.y=s*.5;
+  part(g,black,s*w*.34,h*.72,d*.5+.5,1.7,1.1,.14);
+  for(let j=0;j<3;j++)part(g,gray,s*w*.34,h*.72-.34+j*.34,d*.5+.58,1.6,.09,.06);
+  // Lightning rod on the turf crest.
+  const rodX=s*w*(.3+rnd()*.14);
+  part(g,gray,rodX,h+3.1,-1,.09,2.1,.09);
+  part(g,trim,rodX,h+4.25,-1,.22,.3,.22,ball)
  }
+ // Hazard-striped threshold in front of the doors.
+ for(let j=0;j<8;j++)part(g,j%2?black:yellow,-5.6+j*1.6,.07,d*.5+1.05,1.6,.14,.8);
  part(g,trim,0,4.94,d*.5+.9,15,.29,1.3);
  sign(g,label,0,6.04,d*.5+.58,16,1.48)
+}
+// Deterministic per-building variation: same house every load, neighbours differ.
+function varySeed(x,z,name){
+ let s=(Math.imul(Math.round(x),374761393)+Math.imul(Math.round(z),668265263))>>>0;
+ for(let i=0;i<name.length;i++)s=Math.imul(s^name.charCodeAt(i),1274126177)>>>0;
+ return()=>{s=s+0x6D2B79F5>>>0;let t=s;t=Math.imul(t^t>>>15,t|1);
+  t^=t+Math.imul(t^t>>>7,t|61);return((t^t>>>14)>>>0)/4294967296}
 }
 // Local +Z faces the service yard. Add after collision volumes are sealed.
 function utilities(g,name,x,y,z,w,d,h,top,angle=0,notice='',ventX=0){
@@ -6720,7 +6899,10 @@ function utilities(g,name,x,y,z,w,d,h,top,angle=0,notice='',ventX=0){
   return m
  }
  const scale=small?.61:1,door=small?-.58:0;
- const steel=0x374345,rim=0xb5b6a9,accent=name==='民居'?0x59766a:0x54676e;
+ const steel=0x374345,rim=0xb5b6a9;
+ const accentRnd=varySeed(x+g.position.x,z+g.position.z,name);
+ const accent=(name==='民居'?[0x59766a,0x6b5a44,0x4f6468,0x71584a]
+  :[0x54676e,0x5d6b52,0x6e5a4a,0x4c5e6e,0x63586a])[Math.floor(accentRnd()*4)];
  const dh=booth?2.12:Math.min(2.52,h-.18),dw=1.38*scale;
  // Rebated door, lever, rain hood and lit transom.
  box(steel,door,dh/2,face+.06,dw+.18,dh,.18).userData.detail=false;
@@ -6764,7 +6946,7 @@ function utilities(g,name,x,y,z,w,d,h,top,angle=0,notice='',ventX=0){
  if(notice){
   const p=small?0:-width*.27,q=face+(small&&!booth?1.01:.26);
   const signY=small?h+(booth?1.66:.32):name==='民居'?Math.min(3.35,h-.57):Math.min(2,h*.58);
-  const m=sign(g,notice,x+cs*p+sn*q,y+signY,z+cs*q-sn*p,small?2.28:Math.min(width*.33,4),small?.5:.82,name==='民居'?'#265859':'#873b2b');
+  const m=sign(g,notice,x+cs*p+sn*q,y+signY,z+cs*q-sn*p,small?2.28:Math.min(width*.33,4),small?.5:.82,name==='民居'?['#265859','#6e4a2f','#40556e'][Math.floor(accentRnd()*3)]:['#873b2b','#2f5568','#4c5e3a','#5e3a56'][Math.floor(accentRnd()*4)]);
   m.rotation.y=angle;
   const backing=g.children.at(-2);
   backing.position.copy(m.position);backing.position.x-=sn*.095;backing.position.z-=cs*.095;backing.rotation.y=angle;
@@ -6800,7 +6982,15 @@ function building(x,z,name,label=name,w=18,d=14,floors=1,kind='normal'){
  g.userData.structure={type:'building',w,d,h};
  const airbase=world.userData.airbase;
  if(airbase&&kind==='ammo')return magazine(g,w,d,h,label);
- const glazing=(...args)=>{part(g,0xffffff,...args).userData.finish='window'};
+ const rnd=varySeed(x,z,name);
+ const pick=a=>a[Math.floor(rnd()*a.length)];
+ const wallTone=pick([0xbfb69f,0xb7b3a2,0xc4b294,0xaeb6a6,0xbfab98,0xa9b2b4,0xc9bda6]);
+ const roofTone=pick([0x8d9291,0x7e8a8c,0x96897a,0x7c8a7e,0x8a7f78,0x76828e]);
+ const accentTone=pick([0x54676e,0x5d6b52,0x6e5a4a,0x4c5e6e,0x74604a]);
+ const signBg=pick(['#b22222','#8c3324','#2f5568','#4c5e3a','#6e3a2f']);
+ const glazing=(...args)=>{
+  const tint=pick([0xffffff,0xf2e8d8,0xdfe9ee,0xc9d4d8,0xe8ddc9]);
+  part(g,tint,...args).userData.finish='window'};
  for(const s of [-1,1]){
   part(g,trim,s*(w*.5-.16),h*.5,d*.5+.107,.18,h,.19);
   for(let i=0;i<floors;i++){
@@ -6808,7 +6998,8 @@ function building(x,z,name,label=name,w=18,d=14,floors=1,kind='normal'){
    glazing(s*w*.29,y,-d*.5,w*.31,1.64,.16);
    part(g,trim,s*w*.29,y+.94,-d*.5-.18,w*.33,.15,.58);
    if(w<18||name==='维修机库')continue;
-   const x=s*w*.22;
+   if(rnd()<.22)continue;
+   const x=s*w*.22+(rnd()-.5)*1.6;
    fitting(g,0xd3d1c8,x,y-1.28,d*.5+.32,1.39,.83,.54);
    const fan=fitting(g,0xffffff,x,y-1.28,d*.5+.615,.705,.05,.705,tube);
    fan.rotation.x=Math.PI/2;fan.userData.finish='fan';
@@ -6817,7 +7008,8 @@ function building(x,z,name,label=name,w=18,d=14,floors=1,kind='normal'){
   }
  }
  if(!airbase)for(let j=0;j<(w>=18?3:0);j++){
-  const u=w*.28*(j-1);
+  if(rnd()<.2)continue;
+  const u=w*.28*(j-1)+(rnd()-.5)*w*.1;
   part(g,0xa8aaa4,u,h+.92,-d*.27,3.1,.74,2.6);
   part(g,trim,u,h+1.31,-d*.27,1.88,.12,1.88,tube);
   for(let a=0;a<5;a++)fitting(g,gray,u,h+1.38,-d*.27+(a-2)*.32,1.65,.055,.079)
@@ -6827,12 +7019,26 @@ function building(x,z,name,label=name,w=18,d=14,floors=1,kind='normal'){
   part(g,0x86887c,s*w*.34,3.88+i*5,d/2+.28,w*.25,.16,.76);
   for(let j=-1;j<=1;j++)fitting(g,0xc1c1b3,s*w*.34+j*w*.056,2.93+i*5,d/2+.104,.095,1.69,.1)
  }
- part(g,kind==='ammo'?0x898869:0xbfb69f,0,h/2,0,w,h,d);
- part(g,trim,0,h+.3,0,w+1,.6,d+1);
+ part(g,kind==='ammo'?pick([0x898869,0x8d8a74,0x7f8878]):wallTone,0,h/2,0,w,h,d).userData.finish='wall';
+ part(g,roofTone,0,h+.3,0,w+1,.6,d+1).userData.finish='roof';
  if(airbase)flightRoof(g,name,x,z,w,d,h);
  else{
  part(g,gray,0,h+1.1,0,4,1,3);
  for(let i=-3;i<=3;i++)fitting(g,trim,i*.5,h+1.63,0,.2,.07,2.6);
+ }
+ const pitchedRoof=airbase&&['维修机库','营房','车库','餐厅'].includes(name);
+ if(!pitchedRoof&&kind!=='ammo'){
+  const ux=(rnd()-.5)*w*.52,uz=(rnd()-.5)*d*.42,gear=rnd();
+  if(gear<.34){ // water tank
+   part(g,pick([0xb9bcb4,0xa8b0ac,0xc2b8a4]),ux,h+1.42,uz,2.3,1.65,2.3,tube);
+   part(g,gray,ux,h+2.32,uz,2.45,.16,2.45,tube)
+  }else if(gear<.62){ // antenna mast
+   part(g,gray,ux,h+2.55,uz,.13,3.9,.13);
+   part(g,red,ux,h+4.62,uz,.34,.3,.34,ball)
+  }else if(gear<.86){ // vent stack
+   part(g,pick([0xa8aaa4,0x9aa39b,0xb3aa98]),ux,h+1.05,uz,1.5,.9,1.5);
+   part(g,gray,ux,h+1.85,uz,.55,.75,.55,tube)
+  }
  }
  for(const s of [-1,1]){
   part(g,gray,s*w*.46,h+.72,0,.25,.3,d);
@@ -6844,12 +7050,23 @@ function building(x,z,name,label=name,w=18,d=14,floors=1,kind='normal'){
    fitting(g,gray,s*w/2,2.9+5*i,j*d*.18,.2,1.62,.12)
  }
  if(name==='维修机库'){
+  const bayTone=pick([0x66716f,0x5f6d68,0x6d7268,0x626e74]);
   for(let j=-4;j<=4;j++){
-   part(g,0x66716f,j*4,4.62,d*.5+1.23,3.98,9.24,.18);
+   part(g,bayTone,j*4,4.62,d*.5+1.23,3.98,9.24,.18);
    glazing(j*4,7.35,d*.5+1.34,3.62,1.25,.09);
-   part(g,gray,j*4+1.92,4.62,d*.5+1.39,.11,9.24,.09)
+   part(g,gray,j*4+1.92,4.62,d*.5+1.39,.11,9.24,.09);
+   // Sliding-door panel seams and a low louver band on each leaf.
+   for(const y of [1.6,3.1])part(g,trim,j*4,y,d*.5+1.34,3.8,.09,.06);
+   part(g,black,j*4,.62,d*.5+1.34,2.6,.72,.06)
   }
-  part(g,trim,0,9.44,d*.5+1.21,37,.31,.91)
+  part(g,trim,0,9.44,d*.5+1.21,37,.31,.91);
+  // Overhead door track with hanger rollers and side louver vents.
+  part(g,black,0,9.78,d*.5+1.3,37.4,.2,.34);
+  for(let j=-4;j<=4;j++)part(g,gray,j*4,9.6,d*.5+1.36,.34,.34,.2,tube);
+  for(const s of [-1,1]){
+   part(g,black,s*(w*.5-.02),h*.62,0,.14,2.2,d*.4);
+   for(let j=0;j<4;j++)part(g,gray,s*(w*.5+.02),h*.62-.8+j*.53,0,.08,.1,d*.38)
+  }
  }else{
  part(g,trim,0,2,d/2,w*.34,4,.3);
  for(let s of [-1,1]){
@@ -6857,7 +7074,7 @@ function building(x,z,name,label=name,w=18,d=14,floors=1,kind='normal'){
   for(let i=0;i<floors;i++)glazing(s*w/2,2.9+5*i,0,.15,1.6,d*.72);
   part(g,gray,s*w*.19,2,d/2+.85,.26,4,.26)
  }
- part(g,trim,0,4.1,d/2+.65,w*.43,.25,1.5);
+ part(g,accentTone,0,4.1,d/2+.65,w*.43,.25,1.5);
  }
  if(airbase&&(name==='消防站'||name==='救援站')){
   for(const side of [-1,1]){
@@ -6869,7 +7086,7 @@ function building(x,z,name,label=name,w=18,d=14,floors=1,kind='normal'){
  }
  if(name==="指挥大楼")sign(g,"为人民服务",0,8,d/2+.2,11,2);
  const caption=airbase&&!label.includes(name)?name+'　'+label:label;
- sign(g,caption,0,h-1.3,d/2+(name==='维修机库'?1.54:.22),w*.88,2)
+ sign(g,caption,0,h-1.3,d/2+(name==='维修机库'?1.54:.22),w*.88,2,signBg)
  },kind)
 }
 
@@ -8630,37 +8847,118 @@ function coast(port=false){
  };
  for(const [x,z] of [[-192,-46],[-117,-80],[-88,-31],[-21,-39],[12,-68],[29,-24],[245,-55]]){
  target('登陆艇',x,z,g=>{
- part(g,trim,0,.7,0,9,1.4,21);part(g,olive,0,2.8,-7,8,3,5);
- part(g,glass,0,3.35,-4.45,7,.9,.22);
- for(let s of [-1,1])part(g,gray,s*4,2.1,2,.85,1.6,16);
- for(const side of sides){
-  part(g,yellow,side*3.45,1.43,2,.18,.06,14);
-  part(g,trim,side*3.2,4.6,-8,.48,1.3,.48);
-  for(let j=0;j<3;j++)fitting(g,black,side*4.46,1.55,6-j*5,.26,1.3,.82)
+ const rnd=varySeed(x,z,'登陆艇');
+ const hullTone=[0x5c6650,0x55604e,0x646c58][Math.floor(rnd()*3)];
+ // Flat-bottom square hull, shallow draft, rust-streaked sides.
+ part(g,hullTone,0,.7,0,9,1.4,21).userData.finish='hull';
+ part(g,0x3d4438,0,.28,0,9.06,.5,21.06);
+ part(g,0x6d7264,0,1.46,1.5,7.6,.14,17.6); // open well deck
+ for(let s of [-1,1]){
+  part(g,hullTone,s*4.05,2.15,1.5,.9,1.55,17.6).userData.finish='hull'; // bulwark
+  part(g,trim,s*4.05,3.02,1.5,.98,.2,17.7); // cap rail
+  for(let j=0;j<5;j++)fitting(g,black,s*4.45,1.5,7.5-j*3.6,.26,1.35,.85); // tyre fenders
+  for(let j=0;j<4;j++)fitting(g,gray,s*4.05,3.35,7-j*4.4,.12,.55,.12) // rail stanchions
  }
- for(let j=0;j<6;j++)fitting(g,gray,0,1.43,8-j*2,6,.07,.14);
- part(g,gray,0,2,10,8,2,.4).rotation.x=.45
+ // Bow ramp: ribbed plate, hinge barrels and lifting cables.
+ const ramp=part(g,0x59624f,0,2.05,9.8,8,3.1,.38);ramp.rotation.x=.32;ramp.userData.finish='hull';
+ for(let j=-3;j<=3;j++){const rib=part(g,trim,j*1.1,2.05,10.08,.2,3,.12);rib.rotation.x=.32}
+ for(const s of [-1,1]){
+  part(g,gray,s*3.4,.75,9.9,1.1,.55,.55,tube).rotation.z=Math.PI/2;
+  const cable=part(g,black,s*3.9,3.6,8.6,.07,3.4,.07);cable.rotation.x=.62
+ }
+ // Vehicle/cargo silhouette in the well (varies per craft).
+ if(rnd()<.72){
+  part(g,olive,0,2.35,2.5,3.4,1.7,7.4);
+  part(g,0x4c5544,0,3.55,.4,3.1,.8,2.6);
+  for(const s of [-1,1])for(const k of [-1,1])
+   part(g,black,s*1.75,1.95,2.5+k*2.7,.5,1.05,1.05,tube).rotation.z=Math.PI/2
+ }else for(let j=0;j<3;j++)
+  part(g,[0x8e9356,0xac5036,0x4d6d73][j],(rnd()-.5)*2,2.2,5.5-j*3.6,3.6,1.5,3.2);
+ // Stern wheelhouse, mast and exhausts.
+ part(g,hullTone,0,2.9,-7.6,7.6,3,5.2).userData.finish='hull';
+ part(g,glass,0,3.6,-4.95,6.8,.95,.22);
+ part(g,trim,0,4.62,-7.6,8.1,.34,5.7);
+ part(g,gray,0,5.15,-8.6,.16,1.1,.16);
+ part(g,white,0,5.55,-8.6,1.7,.14,.14);
+ for(const s of [-1,1]){
+  part(g,black,s*2.9,4.95,-9.3,.42,.85,.42,tube);
+  part(g,s<0?0xff3434:0x53ff99,s*3.9,4.35,-5.2,.34,.4,.34).userData.finish='lamp'
+ }
  })
  }
  function vessels(ships){
  for(const [x,z,big] of ships)target(big?'补给船':'巡逻艇',x,z,g=>{
  const w=big?16:7,d=big?63:29;
- part(g,0x344551,0,1.5,0,w,3,d);part(g,gray,0,3,0,w+.25,.35,d);
- part(g,white,0,5,-d*.25,w*.78,4,d*.23);part(g,glass,0,6.5,-d*.25,w*.8,1,d*.24);
- part(g,gray,0,10,-d*.25,.32,7,.32);part(g,white,0,12,-d*.25,4,.32,.38);
- // Bridge wings, exhaust uptakes, waterline and navigation lights.
- part(g,trim,0,7.17,-d*.25,w*.91,.32,d*.27);
- part(g,trim,0,8,-d*.41,w*.32,2.5,2);
- part(g,0xba492e,0,8.65,-d*.41,w*.33,.48,2.04);
- for(const k of sides){
-  part(g,0x85382c,k*w*.5,.56,0,.14,.58,d);
-  part(g,k<0?0xff3434:0x53ff99,k*w*.43,7.58,-d*.16,.42,.48,.48).userData.finish='lamp';
-  fitting(g,white,k*w*.49,4,0,.09,.1,d*.96);
-  for(let j=-4;j<=4;j++)fitting(g,white,k*w*.49,3.58,j*d*.116,.09,.86,.09);
-  beam(trim,[0,11,-d*.25],[k*w*.39,7.3,-d*.25],.11,g)
+ const rnd=varySeed(x,z,big?'补给船':'巡逻艇');
+ const hullTone=big?[0x344551,0x3a4a52,0x2f4049][Math.floor(rnd()*3)]
+  :[0x5d6a72,0x66737b,0x57646e][Math.floor(rnd()*3)];
+ // Hull with tapered bow (+Z) and rounded bilge, lofted like the jets.
+ const hw=w/2;
+ loft(g,hullTone,'z',[
+  [0,1.45,-d/2,hw*.82,1.45],[0,1.45,-d*.34,hw,1.5],[0,1.45,d*.18,hw,1.5],
+  [0,1.55,d*.38,hw*.78,1.42],[0,1.8,d*.47,hw*.34,1.15],[0,2.05,d/2,.06,.8]],.62,20).userData.finish='hull';
+ part(g,0x6e3a2e,0,.42,-d*.06,w*.94,.62,d*.8); // anti-fouling below waterline
+ part(g,big?0x4c565e:0x707c84,0,3.02,-d*.04,w+.25,.34,d*.94).userData.finish='metal'; // main deck
+ for(const k of sides){ // bulwark + rail stanchions
+  part(g,hullTone,k*(hw+.02),3.55,-d*.1,.14,.85,d*.72).userData.finish='hull';
+  fitting(g,white,k*(hw+.02),4.32,-d*.1,.08,.08,d*.72);
+  for(let j=0;j<7;j++)fitting(g,white,k*(hw+.02),3.95,-d*.42+j*d*.107,.08,.8,.08);
+  part(g,k<0?0xff3434:0x53ff99,k*hw*.92,big?8.6:7.9,big?-d*.4:d*.16,.42,.48,.48).userData.finish='lamp'
  }
- if(big){for(let i=0;i<3;i++)for(let k=-1;k<=1;k++)part(g,[red,olive,gray][(k+1+i)%3],k*4.8,5,i*10+1,4.6,4,9.6)}
- else{part(g,trim,0,4,7,3,2,3,tube);part(g,black,0,5,9,.25,5,.25,tube).rotation.x=1.4}
+ // Hull number on both bows.
+ const num=String(big?880+Math.floor(rnd()*19):500+Math.floor(rnd()*99));
+ for(const k of sides){
+  const id=sign(g,num,k*(hw*.86),2.15,d*.36,big?5.2:2.6,big?1.7:.95,'#e8ecec');
+  g.remove(g.children.at(-2)); // drop the sign backing slab, keep hull number only
+  id.rotation.y=k*Math.PI/2
+ }
+ if(!big){
+  // Frigate stack: bow gun -> bridge tower -> mast -> funnel -> hangar/helo deck.
+  part(g,0x66737b,0,3.75,d*.34,2.5,1.1,3.2,tube);
+  part(g,black,0,4.35,d*.42,.3,.3,4.6,tube).rotation.x=Math.PI/2-.09;
+  part(g,0x76838c,0,4.6,d*.13,w*.8,3.1,d*.2); // lower superstructure
+  part(g,0x7e8b94,0,6.9,d*.15,w*.68,1.7,d*.16); // bridge deck
+  part(g,glass,0,7.25,d*.15,w*.7,.85,d*.17); // bridge window band
+  for(const k of sides)part(g,0x76838c,k*w*.42,6.75,d*.17,w*.16,.28,d*.15); // bridge wings
+  part(g,gray,0,10.4,d*.13,.3,5.6,.3); // main mast
+  part(g,white,0,12.3,d*.13,3.6,.3,.36);
+  part(g,0xd8dcd2,0,11.5,d*.13,2.2,.9,.3).rotation.x=-.3; // radar array
+  for(const k of sides){
+   part(g,black,k*w*.3,10.9,d*.1,.07,3.6,.07); // whip antennas
+   beam(trim,[0,12.2,d*.13],[k*w*.42,7.4,d*.17],.09,g)
+  }
+  part(g,0x5d6a72,0,6.4,-d*.08,w*.5,3.6,d*.13); // funnel casing
+  part(g,black,0,8.35,-d*.08,w*.52,.35,d*.14);
+  part(g,0x76838c,0,4.9,-d*.27,w*.74,3.6,d*.17); // hangar
+  part(g,trim,0,6.85,-d*.27,w*.78,.3,d*.19);
+  part(g,0x3c464e,0,3.24,-d*.42,w*.82,.12,d*.15); // helo deck
+  part(g,white,0,3.34,-d*.42,2.6,.06,.3);part(g,white,0,3.34,-d*.42,.3,.06,2.6);
+  for(const k of sides){ // lifeboat davits
+   part(g,0xd86a2e,k*w*.44,5.6,-d*.2,.7,.8,3);
+   part(g,gray,k*w*.44,6.35,-d*.2,.14,.8,.14)
+  }
+ }else{
+  // Cargo stack: forecastle -> hatch/container bays -> stern castle + funnel.
+  part(g,0x46525c,0,4.1,d*.4,w*.72,1.9,d*.13); // forecastle
+  part(g,gray,0,5.5,d*.42,.3,1.6,.3);
+  const boxCols=[0xac5036,0x4d6d73,0x8e9356,0x526058,0x7a5a3a];
+  for(let i=0;i<3;i++)for(let k=-1;k<=1;k++){
+   if(rnd()<.16)continue;
+   part(g,boxCols[Math.floor(rnd()*5)],k*4.8,5.15,-2+i*10.5,4.6,4.1,9.8).userData.finish='metal';
+   if(rnd()<.45)part(g,boxCols[Math.floor(rnd()*5)],k*4.8,9.25,-2+i*10.5,4.6,4.1,9.8).userData.finish='metal'
+  }
+  part(g,white,0,6.2,-d*.38,w*.76,6.2,d*.17); // stern castle
+  part(g,glass,0,8.7,-d*.38,w*.78,1.05,d*.18); // bridge window band
+  for(const k of sides)part(g,white,k*w*.42,8.45,-d*.36,w*.14,.3,d*.14);
+  part(g,0x37424c,0,11.2,-d*.44,w*.34,3.4,2.6); // funnel
+  part(g,0xba492e,0,12.6,-d*.44,w*.35,.7,2.7);
+  part(g,gray,0,11.6,-d*.33,.3,4.4,.3); // signal mast
+  part(g,white,0,13.2,-d*.33,3.8,.3,.36);
+  for(const k of sides){
+   part(g,0xd86a2e,k*w*.47,7.6,-d*.36,1,.95,4.2); // lifeboats
+   beam(trim,[0,13,-d*.33],[k*w*.44,8.8,-d*.36],.1,g)
+  }
+ }
  })
  }
  vessels([[-205,-201,0],[233,-157,0],[112,-105,1],[-109,-243,1],[-24,-302,1],[54,-241,0]]);
@@ -8773,7 +9071,9 @@ function coast(port=false){
  },'normal',true);
  for(const x of [137,161,185])for(const z of [113,139])target('储油罐',x,z,g=>{
   g.userData.structure={type:'tank'};
-  part(g,0xccc6b6,0,7,0,18,14,18,tube);
+  part(g,[0xccc6b6,0xc6cabb,0xd2c9b4][Math.abs(x+z)%3],0,7,0,18,14,18,tube).userData.finish='tank';
+  part(g,0x9a968a,0,.28,0,18.4,.56,18.4,tube);
+  for(const s of sides){part(g,gray,s*2.8,1.05,8.55,.42,2.1,.42,tube);part(g,red,s*2.8,2.25,8.55,.95,.16,.95,tube)}
   for(const y of [1,11,14])part(g,y===11?red:trim,0,y,0,18.21,y===11?1.6:.28,18.21,tube);
   part(g,white,0,14.4,0,17.84,.64,17.84,tube);
   for(const s of sides)part(g,black,s*.61,7.8,8.98,.13,15.6,.13);
@@ -9708,7 +10008,20 @@ fixture(-288,-56,152,1.5,1.7,b=>{
 });
 for(let x of [-360,-288,-216])target('航空燃油库',x,-81,g=>{
  g.userData.structure={type:'tank'};
- part(g,0xd6d4bd,0,6,0,16,12,16,tube);
+ const rnd=varySeed(x,-81,'航空燃油库');
+ const shell=[0xd6d4bd,0xcfd2c2,0xd9d2ba,0xc9cec6][Math.floor(rnd()*4)];
+ part(g,shell,0,6,0,16,12,16,tube).userData.finish='tank';
+ // Bund plinth, base valve manifold and level gauge.
+ part(g,0x9a968a,0,.28,0,16.3,.56,16.3,tube);
+ for(const s of [-1,1]){
+  part(g,gray,s*2.6,1.05,7.55,.42,2.1,.42,tube);
+  part(g,red,s*2.6,2.25,7.55,.95,.16,.95,tube);
+  part(g,trim,s*2.6,.62,7.9,1.1,.3,.8)
+ }
+ part(g,white,5.9,6,5.65,.34,10.6,.14);
+ for(let j=0;j<5;j++)part(g,black,5.9,1.6+j*2.2,5.74,.5,.12,.06);
+ part(g,gray,-4.4,13.15,3.4,.5,1.1,.5,tube);
+ part(g,trim,-4.4,13.85,3.4,1.05,.3,1.05,cone)
  for(let y of [.4,4,9,12])part(g,y===9?red:gray,0,y,0,16.2,.55,16.2,tube);
  part(g,gray,0,12.8,0,3,1.2,3,tube);
  for(let x of [-.6,.6])part(g,black,x,6,8.35,.12,12,.12);
@@ -9723,11 +10036,18 @@ for(let x of [-360,-288,-216])target('航空燃油库',x,-81,g=>{
 },'fuel');
 for(let z of [-274,40])target('警戒雷达',345,z,g=>{
  part(g,trim,0,.65,0,10,1.3,10,tube);
+ part(g,0x8b8f83,3.4,1.9,-3.2,4.6,2.6,3.4);
+ part(g,black,3.4,2.2,-1.45,1.4,1.2,.12);
  part(g,gray,0,5,0,2,9,2,tube);
+ part(g,trim,0,2.2,0,3.2,.5,3.2,tube);
  const dish=new T.Group();g.add(dish);rotors.push(dish);
- part(dish,olive,0,10,0,12,5,1).rotation.x=-.25;
+ const arrayTone=[olive,0x5d6650,0x6a7057][Math.abs(z)%3];
+ part(dish,arrayTone,0,10,0,12,5,1).rotation.x=-.25;
  for(let x=-5;x<=5;x+=2)part(dish,trim,x,10,.55,.2,5,.22).rotation.x=-.25;
+ for(const y of [8.6,10,11.4])part(dish,trim,0,y+(10-y)*.25,.56,11.6,.16,.2).rotation.x=-.25;
  part(dish,black,0,10,2,.3,.3,4);
+ part(dish,trim,0,7.3,-.7,1.6,1.8,1.6);
+ for(const s of [-1,1])part(dish,gray,s*3.4,8.1,-.9,.22,3.4,.22).rotation.x=.5;
  // Keep the rotating head under its pivot, with one vertex-coloured draw.
  const sections=dish.children.map(m=>{
   m.updateMatrix();
@@ -9737,6 +10057,222 @@ for(let z of [-274,40])target('警戒雷达',345,z,g=>{
  });
  dish.clear().add(new T.Mesh(T.BufferGeometryUtils.mergeGeometries(sections),new T.MeshLambertMaterial({vertexColors:true})))
 });
+// GCA precision-approach radar: scenery only, no target/detection role.
+// Nested group like the rotating dish above, so collect() leaves it unbatched.
+{
+ const gca=new T.Group();gca.position.set(182,0,-430);gca.scale.setScalar(1.85);world.add(gca);
+ part(gca,0x9aa091,0,.35,0,20,.7,13); // concrete pad
+ for(const s of[-1,1]){part(gca,yellow,0,.74,s*6.2,20,.1,.45);part(gca,yellow,s*9.8,.74,0,.45,.1,13)} // yellow pad border
+ // Container shelter with ribs, door, vents and roof AC.
+ part(gca,0xd8d2c2,-4,2.1,0,10,3.4,4.2);
+ for(let x=-8.4;x<=-.4;x+=1.15)part(gca,trim,x,2.1,2.14,.22,3.1,.14);
+ part(gca,trim,-4,3.95,0,10.4,.3,4.6);
+ part(gca,black,-7.6,1.75,2.16,1.5,2.7,.14);
+ part(gca,glass,-2.4,2.65,2.16,2.6,1,.14);
+ part(gca,gray,.2,4.45,-.8,2.2,.75,1.8);
+ sign(gca,'GCA 雷達',-4,3.05,2.28,7.6,1.5,'#b23a1e');
+ // Generator trailer with wheels, exhaust and cable run to the shelter.
+ part(gca,0x6a7057,5.6,1.55,2.6,5.4,2.3,2.6);
+ for(let x=3.6;x<=7.6;x+=1)part(gca,trim,x,1.55,3.94,.2,1.9,.12);
+ for(const s of [-1,1])part(gca,black,5.6+s*1.7,.55,3.95,1.05,1.05,.4,tube).rotation.x=Math.PI/2;
+ part(gca,gray,7.9,3.15,2.6,.28,1.1,.28,tube);
+ part(gca,black,1.6,.32,2.6,3.2,.16,.3);
+ // Azimuth antenna: long horizontal array sweeping side to side.
+ part(gca,gray,3.2,1.5,-2.6,1.7,3,1.7,tube);
+ part(gca,trim,3.2,.45,-2.6,3.4,.9,3.4,tube);
+ const az=new T.Group();az.position.set(3.2,3.15,-2.6);az.userData.osc=true;gca.add(az);rotors.push(az);
+ part(az,0xe9e7de,0,1.15,0,11,1.7,.55);
+ for(const y of[.28,2.02])part(az,0xd84a20,0,y,.36,11.1,.22,.18);
+ for(const x of[-5.45,5.45])part(az,0xd84a20,x,1.15,.36,.22,1.9,.18);
+ for(let x=-5;x<=5;x+=1.25)part(az,trim,x,1.15,.34,.16,1.7,.16);
+ for(const y of [.55,1.15,1.75])part(az,trim,0,y,.35,10.8,.14,.16);
+ part(az,trim,0,.25,0,1.5,.9,1.2);
+ for(const s of [-1,1])part(az,gray,s*3.6,.55,-.55,.2,1.6,.2).rotation.x=.55;
+ part(az,red,0,2.45,0,.72,.72,.72,ball); // obstruction light
+ // Elevation antenna: vertical array orthogonal to the azimuth array.
+ part(gca,gray,-.8,1.5,-4.4,1.5,3,1.5,tube);
+ part(gca,0xe9e7de,-.8,5.6,-4.4,1.9,5.4,.55);
+ for(const y of[2.95,8.25])part(gca,0xd84a20,-.8,y,-4.06,2.05,.24,.18);
+ for(const dx of[-.98,.98])part(gca,0xd84a20,-.8+dx,5.6,-4.06,.24,5.5,.18);
+ for(let y=3.4;y<=7.8;y+=1.1)part(gca,trim,-.8,y,-4.08,1.9,.16,.16);
+ for(const s of [-1,1])part(gca,trim,-.8+s*.82,5.6,-4.08,.16,5.4,.16);
+ part(gca,black,.35,2.4,-3.4,.18,2.6,.18).rotation.z=.5; // feed cable
+ part(gca,red,-.8,8.7,-4.4,.72,.72,.72,ball);
+}
+// ILS localizer arrays beyond both runway ends, facing the runway. Scenery only.
+for(const s of[-1,1]){
+ const z=s*725;
+ part(world,0x8b8f83,240,.3,z,44,.6,10); // concrete pad
+ for(let i=0;i<13;i++){
+  const x=240+(i-6)*3.2;
+  part(world,gray,x,1.6,z,.28,3.2,.28); // support post
+  part(world,i%2?white:red,x,3.6,z,2.2,1.5,.35); // red/white antenna element
+ }
+ part(world,0xd8d2c2,268,1.7,z,7,3.4,4.5); // equipment shelter
+ part(world,trim,268,3.55,z,7.4,.3,4.9);
+ part(world,black,268,1.5,z-s*2.32,1.6,2.6,.14); // door facing runway
+}
+// ILS glide-slope masts beside the touchdown zones. Scenery only.
+for(const [x,z] of[[172,-285],[308,285]]){
+ part(world,0x8b8f83,x,.3,z,12,.6,12); // concrete pad
+ part(world,gray,x,6,z,.55,12,.55,tube); // mast
+ for(const y of[3.5,7,10.5])part(world,white,x,y,z,2.6,1.1,.4); // antenna boxes
+ for(const s of[-1,1])part(world,trim,x+s*1.6,2.4,z,.18,5.2,.18).rotation.z=s*.55; // braces
+ part(world,red,x,12.35,z,.6,.6,.6,ball); // obstruction light
+ part(world,0xd8d2c2,x+(x<240?-6:6),1.7,z,6,3.4,4.5); // equipment shelter
+ part(world,trim,x+(x<240?-6:6),3.55,z,6.4,.3,4.9);
+ part(world,black,x+(x<240?-6:6),1.5,z+(z<0?2.32:-2.32),1.6,2.6,.14);
+}
+// ALS approach-light bars beyond both thresholds, taller further out. Scenery only.
+for(const s of[-1,1])for(let i=0;i<4;i++){
+ const z=s*(628+i*24),h=1.5+i*1.3;
+ part(world,gray,240,h/2,z,.32,h,.32); // support post
+ part(world,trim,240,h,z,13,.28,.32); // crossbar
+ for(let j=-2;j<=2;j++)part(world,0xfff6cc,240+j*3,h+.32,z,.55,.55,.55,ball); // five lamps
+ part(world,white,240,h+.85,z,.7,.7,.7,ball); // centre sequenced flasher
+}
+// Arresting cables across both runway ends with winch houses. Scenery only.
+for(const s of[-1,1]){
+ const z=s*522;
+ for(let i=0;i<15;i++)part(world,i%2?black:yellow,240+(i-7)*3,.22,z,3,.2,.4); // yellow/black cable
+ for(const side of[-1,1]){
+  const x=240+side*28;
+  part(world,0xd8d2c2,x,1.4,z,5,2.8,4); // winch house
+  part(world,trim,x,2.95,z,5.4,.3,4.4);
+  part(world,gray,x-side*3.2,.8,z,1.4,1.6,1.4,tube); // cable drum
+  part(world,red,x,3.45,z,.55,.55,.55,ball); // warning light
+ }
+}
+// TACAN station on the east field edge: cone antenna, ring elements, shelter. Scenery only.
+{
+ const x=408,z=150;
+ part(world,0x8b8f83,x,.3,z,24,.6,24); // concrete pad
+ part(world,gray,x,1.1,z,7,1.6,7,tube); // antenna base
+ part(world,white,x,5.4,z,6.4,7,6.4,cone); // conical antenna
+ part(world,red,x,9.25,z,.7,.7,.7,ball); // obstruction light
+ for(let i=0;i<16;i++){const a=i*Math.PI/8;
+  part(world,i%2?trim:white,x+Math.cos(a)*5.2,2.5,z+Math.sin(a)*5.2,.45,3.2,.45).rotation.y=-a} // ring elements
+ part(world,0xd8d2c2,x,1.7,z+10.5,8,3.4,5); // equipment shelter
+ part(world,trim,x,3.55,z+10.5,8.4,.3,5.4);
+ part(world,black,x,1.5,z+7.92,1.6,2.6,.14); // door facing antenna
+}
+// FOD inspection area west of the taxiway: yellow frame markings. Scenery only.
+{
+ const x=88,z=100;
+ part(world,0x777670,x,.06,z,34,.12,24); // inspection pad
+ for(const s of[-1,1]){
+  part(world,yellow,x,.16,z+s*11.6,34,.14,.8);
+  part(world,yellow,x+s*16.6,.16,z,.8,.14,24);
+  part(world,yellow,x+s*8,.16,z,10,.14,.6);
+ }
+}
+// Fire-water pond beside the rescue station: blue water, white rim, hydrant. Scenery only.
+{
+ const x=98,z=124;
+ part(world,white,x,.35,z,22,.7,16); // white rim slab
+ part(world,0x2e7fb8,x,.78,z,19.6,.28,13.6); // blue water surface
+ part(world,red,x+12.4,1,z,1,2,1,tube); // hydrant post
+ part(world,red,x+12.4,2.15,z,1.3,.45,1.3,ball); // hydrant cap
+ for(const s of[-1,1])part(world,gray,x+12.4+s*.75,1.35,z,.7,.55,.55,tube).rotation.z=Math.PI/2; // side outlets
+ part(world,gray,x+11.2,.35,z,2.4,.35,.45); // feed pipe to pond
+}
+// Second windsock by the south threshold: orange/white cone, osc sway. Scenery only.
+{
+ const sock=new T.Group();sock.position.set(172,0,-558);world.add(sock);
+ part(sock,0x8b8f83,0,.25,0,6,.5,6); // concrete pad
+ part(sock,gray,0,4.25,0,.32,8.5,.32,tube); // 8.5 m pole
+ const coneG=new T.Group();coneG.position.set(0,8.5,0);coneG.userData.osc=true;sock.add(coneG);rotors.push(coneG);
+ for(let i=0;i<6;i++)part(coneG,i%2?white:0xe35c23,-.55-i*.72,-i*.1,0,1.15-i*.13,.72-i*.07,1.15-i*.13,tube).rotation.z=1.76;
+}
+// Airport beacon by the tower: rotating green/white head. Scenery only.
+// Whole installation nested in a scenery group like the GCA; the rotating
+// head's parts are merged into one vertex-coloured mesh like the radar dish.
+{
+ const beacon=new T.Group();beacon.position.set(334,0,20);world.add(beacon);
+ part(beacon,0x8b8f83,0,.25,0,6,.5,6); // concrete pad
+ part(beacon,gray,0,7,0,.45,14,.45,tube); // 14 m pole
+ for(const s of[-1,1])part(beacon,trim,s*.42,7,.42,.09,13,.09); // ladder rails
+ for(let y=1.4;y<13;y+=1.45)part(beacon,trim,0,y,.42,.84,.09,.09); // ladder rungs
+ part(beacon,trim,0,13.55,0,3.2,.25,3.2); // platform
+ for(const sx of[-1,1])for(const sz of[-1,1])part(beacon,trim,sx*1.5,14.1,sz*1.5,.09,1.1,.09); // railing posts
+ const head=new T.Group();head.position.set(0,14.6,0);beacon.add(head);rotors.push(head);
+ part(head,trim,0,-.62,0,1.5,.5,1.5,tube); // head base
+ part(head,gray,0,0,0,.95,1.05,.95); // lamp housing
+ for(const s of[-1,1])part(head,trim,s*.72,0,0,.85,.18,.18); // lamp arms
+ part(head,0x53ff99,1.35,0,0,1.15,1.15,1.15,ball); // green lens
+ part(head,0xfff6cc,-1.35,0,0,1.15,1.15,1.15,ball); // white lens
+ part(head,red,0,.78,0,.45,.45,.45,ball); // obstruction light
+ // Keep the rotating head under its pivot, with one vertex-coloured draw.
+ const sections=head.children.map(m=>{
+  m.updateMatrix();
+  const a=m.geometry.clone().applyMatrix4(m.matrix),rgb=[];
+  for(let i=0;i<a.attributes.position.count;i++)rgb.push(...m.material.color.toArray());
+  a.setAttribute('color',new T.Float32BufferAttribute(rgb,3));return a
+ });
+ head.clear().add(new T.Mesh(T.BufferGeometryUtils.mergeGeometries(sections),new T.MeshLambertMaterial({vertexColors:true})))
+}
+// Airfield signs only: taxiway location, runway distance-remaining and
+// small facility plates. Scenery only, existing sign() convention.
+function signPost(str,x,z,ry,w=4.6,h=1.35,bg='#111111',y=1.55){
+ const g=new T.Group();g.position.set(x,0,z);g.rotation.y=ry;world.add(g);
+ for(const sx of[-1,1])part(g,gray,sx*w*.32,y/2,0,.16,y,.16);
+ sign(g,str,0,y,0,w,h,bg);
+}
+[-340,-136,4,68,300].forEach((z,i)=>signPost('A'+(i+1),150,z+9,-Math.PI/2,3.4,1.5)); // taxiway signs face the taxiway
+[[9,-300],[6,0],[3,300]].forEach(([n,z])=>signPost(String(n),272,z,-Math.PI/2,3.2,2.2)); // distance-remaining, east of runway
+for(const s of[-1,1]){ // ILS localizer shelter plates, facing the runway
+ const g=new T.Group();g.position.set(268,2.65,s*725-s*2.42);g.rotation.y=s<0?0:Math.PI;world.add(g);
+ sign(g,'ILS LOC',0,0,0,4.6,1.05,'#20313d');
+}
+for(const [x,z] of[[172,-285],[308,285]]){ // glide-slope shelter plates
+ const sx=x+(x<240?-6:6),face=x<240?1:-1;
+ const g=new T.Group();g.position.set(sx+face*3.08,2.65,z);g.rotation.y=face*Math.PI/2;world.add(g);
+ sign(g,'ILS GP',0,0,0,4.2,1.05,'#20313d');
+}
+for(const s of[-1,1]){ // arresting-cable winch-house plates, facing the runway
+ const g=new T.Group();g.position.set(265.42,2.05,s*522);g.rotation.y=-Math.PI/2;world.add(g);
+ sign(g,'攔截索',0,0,0,3.4,1,'#6b5510');
+}
+{ // TACAN shelter plate, facing the antenna
+ const g=new T.Group();g.position.set(408,2.7,157.85);g.rotation.y=Math.PI;world.add(g);
+ sign(g,'TACAN',0,0,0,4.6,1.05,'#20313d');
+}
+signPost('FOD 檢查區',88,113.2,0,5.4,1.2,'#6b5510');
+signPost('消防水池',98,133.2,0,5,1.2,'#1d4e6b');
+// Follow Me marshaller car: scenery only, nested group like GCA, body merged
+// into one vertex-coloured draw (beacon lesson), roof sign double-sided.
+{
+ const car=new T.Group();car.position.set(96,0,64);car.rotation.y=.45;world.add(car);
+ part(car,yellow,0,.78,0,2,.72,4.6); // body
+ part(car,yellow,0,.52,2.18,1.9,.34,.5); // nose
+ part(car,glass,0,1.42,-.25,1.78,.62,2.1); // cabin glass
+ part(car,yellow,0,1.78,-.25,1.9,.12,2.3); // roof
+ part(car,black,0,.34,2.42,1.9,.28,.14); // front bumper
+ part(car,black,0,.34,-2.36,1.9,.28,.14); // rear bumper
+ for(const s of[-1,1]){
+  part(car,white,s*.66,.66,2.44,.42,.24,.08); // headlights
+  part(car,red,s*.66,.66,-2.44,.42,.24,.08); // tail lights
+  for(let i=0;i<12;i++)part(car,i%2?black:white,s*1.01,.78,-1.95+i*.355,.05,.34,.34); // checker band
+  for(const z of[-1.55,1.55]){
+   part(car,black,s*.92,.42,z,.34,.84,.84,tube).rotation.z=Math.PI/2; // wheel
+   part(car,gray,s*1.1,.42,z,.06,.4,.4,tube).rotation.z=Math.PI/2; // hub
+  }
+ }
+ for(let i=0;i<6;i++)part(car,i%2?white:black,-.83+i*.335,.78,-2.32,.32,.34,.05); // rear checker
+ part(car,black,0,1.98,-.25,.14,.3,.14); // sign post
+ part(car,0xd84a20,.72,1.95,-1.05,.34,.3,.34,ball); // amber beacon
+ const sections=car.children.map(m=>{
+  m.updateMatrix();
+  const a=m.geometry.clone().applyMatrix4(m.matrix),rgb=[];
+  for(let i=0;i<a.attributes.position.count;i++)rgb.push(...m.material.color.toArray());
+  a.setAttribute('color',new T.Float32BufferAttribute(rgb,3));return a
+ });
+ car.clear().add(new T.Mesh(T.BufferGeometryUtils.mergeGeometries(sections),new T.MeshLambertMaterial({vertexColors:true})));
+ for(const s of[-1,1]){ // roof sign, readable from front and rear
+  const g=new T.Group();g.position.set(0,2.42,-.25);g.rotation.y=s<0?Math.PI:0;car.add(g);
+  sign(g,'FOLLOW ME',0,0,0,3.3,.82,'#111111');
+ }
+}
 ground(-156,811,10,414,0x676567,grade.road).userData.finish='paving';
 ground(-156,fenceZ,18,6,0x777670,grade.link).userData.finish='paving';
 target('基地大门',-156,fenceZ,g=>{
@@ -9762,13 +10298,42 @@ for(const [x,z] of [[-115,147],[-304,-371],[356,55],[-206,-55]]) {cover(x,z+2);t
 }
 function garrison(){
  target('变电站',-365,15,g=>{
+ const rnd=varySeed(-365,15,'变电站');
+ // Gravel yard slab inside the existing footprint.
+ part(g,0x8f8a7c,0,.12,0,30,.24,9);
  for(let x of [-10,0,10]){
- part(g,gray,x,2,0,7,4,6);
- for(let i=-3;i<=3;i++)part(g,trim,x+i,2,0,.35,3.75,7);
- for(let s of [-1,1])part(g,black,x+s*2,5,0,.6,2,.6,tube)
+  const tankTone=[gray,0x8b979b,0x7f8b8c][Math.floor(rnd()*3)];
+  part(g,tankTone,x,2.2,0,7,4,6);
+  // Radiator fin banks on both flanks.
+  for(let i=-3;i<=3;i++){part(g,trim,x+i,2.2,3.35,.35,3.75,.7);part(g,trim,x+i,2.2,-3.35,.35,3.75,.7)}
+  part(g,trim,x,4.42,0,7.4,.45,6.4);
+  // Bushings: stacked insulator discs with terminal caps.
+  for(let s of [-1,1])for(let j=0;j<3;j++){
+   part(g,j%2?0x6b4a3a:0x7d5a44,x+s*2,4.85+j*.55,0,1.05-j*.22,.34,1.05-j*.22,tube);
+   if(j===2)part(g,gray,x+s*2,6.55,0,.3,.5,.3,tube)
+  }
+  // Conservator oil drum on a frame above the tank.
+  part(g,tankTone,x,6.1,-2.2,3.6,1.3,1.3,tube).rotation.z=Math.PI/2;
+  for(const s of [-1,1])part(g,trim,x+s*1.5,5.1,-2.2,.18,1.6,.18)
  }
- for(let x of [-14,14])part(g,gray,x,5,-4,.55,10,.55);
- part(g,gray,0,10,-4,29,.55,.55);sign(g,'变电站  高压危险',0,3,3.6,8,1.8)
+ // Gantry frames, busbars and dropper insulators.
+ for(let x of [-14,14]){
+  for(const k of [-1,1])part(g,gray,x,5,-2.6+k*1.8,.55,10,.55);
+  part(g,gray,x,10.1,-2.6,.55,.55,4.4)
+ }
+ part(g,gray,0,10,-2.6,29,.55,.55);
+ for(const x of [-10,0,10])for(let j=0;j<3;j++)
+  part(g,0x7d5a44,x,9.4-j*.5,-2.6,.85-j*.16,.3,.85-j*.16,tube);
+ for(const x of [-10,0,10])part(g,black,x,7.6,-1.6,.09,2.6,.09).rotation.x=.62;
+ // Lightning arresters and a control kiosk.
+ for(const x of [-5,5]){
+  part(g,trim,x,2.6,3.9,.5,5.2,.5);
+  for(let j=0;j<4;j++)part(g,0x8a8f96,x,3.4+j*.62,3.9,.95-j*.12,.3,.95-j*.12,tube)
+ }
+ part(g,0xb7b3a2,12.6,1.7,2.4,4.2,3.4,3);
+ part(g,black,12.6,2.1,3.95,1.6,1.1,.1);
+ part(g,trim,12.6,3.55,2.4,4.6,.3,3.4);
+ sign(g,'变电站  高压危险',0,3,3.6,8,1.8)
  });
  building(-292,16,'锅炉房','锅炉房',22,16,1,'boiler');
  target('烟囱',-250,16,g=>{
@@ -19913,7 +20478,7 @@ function loop(now){
  impactAge=Math.min(1,impactAge+dt);
  if(state!=='boom'&&(shocks.length||tosses.size))tickShocks(dt);
  if(state!=='boom'&&(fires.length||clouds.length||depotWaves.length||blastVFX.live)){residual(dt);drawPlume(dt)}
- for(const r of rotors)r.rotation.y+=dt*Math.PI/3;
+ for(const r of rotors){if(r.userData.osc)r.rotation.y=Math.sin(performance.now()*.0011)*.55;else r.rotation.y+=dt*Math.PI/3}
  if(state==='menu'||state==='result'){coverView();menuPad();if(state==='flight'){controller=readController();fly(0)}}
  else if(state==='flight'){controller=readController();while(dt>0&&state==='flight'){const step=Math.min(dt,1/120);fly(step);dt-=step}if(state==='flight')updateHUD()}
  else burst(dt);
